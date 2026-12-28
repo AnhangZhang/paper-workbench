@@ -1,0 +1,45 @@
+{
+  "name": "paper-workbench",
+  "version": "0.1.0",
+  "description": "Local bilingual LaTeX paper review, terminology audit, AI-assisted revision, PDF preview, Git history, and safe Overleaf sync workbench.",
+  "type": "module",
+  "license": "MIT",
+  "author": "Anhang Zhang",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/AnhangZhang/paper-workbench.git"
+  },
+  "homepage": "https://github.com/AnhangZhang/paper-workbench#readme",
+  "bugs": {
+    "url": "https://github.com/AnhangZhang/paper-workbench/issues"
+  },
+  "keywords": [
+    "latex",
+    "overleaf",
+    "academic-writing",
+    "paper-review",
+    "bilingual",
+    "translation",
+    "terminology",
+    "ai-writing",
+    "git",
+    "workbench"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "paper-workbench": "./bin/paper-workbench.mjs"
+  },
+  "exports": {
+    ".": "./src/server.mjs",
+    "./config": "./src/config.mjs",
+    "./terminology": "./src/terminology.mjs"
+  },
+  "scripts": {
+    "start": "node ./bin/paper-workbench.mjs",
+    "demo": "node ./bin/paper-workbench.mjs --root ./examples/sample-paper --paper-dir . --open",
+    "check:terms": "node ./src/terminology.mjs",
+    "test": "node --test test/workbench.test.mjs"
+  }
+}

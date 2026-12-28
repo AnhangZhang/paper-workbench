@@ -1,0 +1,3551 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Paper Workbench — 双语论文工作台</title>
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --surface: #ffffff;
+      --surface-muted: #f0f2f7;
+      --border: #dfe3ec;
+      --text: #1c222d;
+      --text-muted: #5a6578;
+      --primary: #2563eb;
+      --primary-soft: rgba(37, 99, 235, 0.11);
+      --primary-fg: #ffffff;
+      --success: #0f9d58;
+      --success-soft: rgba(15, 157, 88, 0.12);
+      --warning: #d97706;
+      --warning-soft: rgba(217, 119, 6, 0.12);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.11);
+      --diff-add-bg: #dcfce7;
+      --diff-add-fg: #14532d;
+      --diff-del-bg: #fee2e2;
+      --diff-del-fg: #7f1d1d;
+      --shadow: 0 10px 28px rgba(15, 23, 42, 0.12);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei UI", sans-serif;
+    }
+
+    html.dark {
+      --bg: #0f141c;
+      --surface: #171e29;
+      --surface-muted: #1e2736;
+      --border: #2c3648;
+      --text: #e6ebf5;
+      --text-muted: #98a4b8;
+      --primary: #60a5fa;
+      --primary-soft: rgba(96, 165, 250, 0.15);
+      --primary-fg: #0b1220;
+      --success: #34d399;
+      --success-soft: rgba(52, 211, 153, 0.15);
+      --warning: #fbbf24;
+      --warning-soft: rgba(251, 191, 36, 0.15);
+      --danger: #f87171;
+      --danger-soft: rgba(248, 113, 113, 0.15);
+      --diff-add-bg: rgba(22, 163, 74, 0.28);
+      --diff-add-fg: #bbf7d0;
+      --diff-del-bg: rgba(220, 38, 38, 0.28);
+      --diff-del-fg: #fecaca;
+      --shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    button, select, input, textarea {
+      font-family: inherit;
+      color: inherit;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 11px;
+      font-size: 12.5px;
+      font-weight: 500;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+      transition: background 120ms ease, border-color 120ms ease;
+      white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-muted); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--primary);
+      color: var(--primary-fg);
+      border-color: var(--primary);
+    }
+    .btn-primary:hover:not(:disabled) { filter: brightness(0.95); background: var(--primary); }
+    .btn-warning {
+      background: var(--warning-soft);
+      color: var(--warning);
+      border-color: rgba(217, 119, 6, 0.35);
+    }
+    .btn-danger {
+      background: var(--danger-soft);
+      color: var(--danger);
+      border-color: rgba(220, 38, 38, 0.35);
+    }
+    .btn-sm { padding: 3px 8px; font-size: 11.5px; border-radius: 5px; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      background: var(--surface-muted);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+    }
+    .pill.ok { background: var(--success-soft); color: var(--success); border-color: transparent; }
+    .pill.warn { background: var(--warning-soft); color: var(--warning); border-color: transparent; }
+    .pill.err { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
+    .pill.info { background: var(--primary-soft); color: var(--primary); border-color: transparent; }
+
+    /* Top Header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand h1 { margin: 0; font-size: 15px; font-weight: 700; letter-spacing: -0.01em; }
+    .toolbar-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .segmented {
+      display: inline-flex;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--surface-muted);
+    }
+    .segmented button {
+      border: 0;
+      background: transparent;
+      padding: 5px 11px;
+      font-size: 12.5px;
+      font-weight: 500;
+      cursor: pointer;
+      color: var(--text-muted);
+    }
+    .segmented button + button { border-left: 1px solid var(--border); }
+    .segmented button.active {
+      background: var(--primary);
+      color: var(--primary-fg);
+    }
+
+    select.ctrl {
+      padding: 5px 8px;
+      font-size: 12.5px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+
+    /* Main Workspace Layout */
+    .workspace {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* Sidebar */
+    .sidebar {
+      width: 300px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .side-section {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .side-title {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-muted);
+      margin-bottom: 8px;
+    }
+    .file-list {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      max-height: 210px;
+      overflow-y: auto;
+    }
+    .file-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      text-align: left;
+      font-size: 12.5px;
+      cursor: pointer;
+      width: 100%;
+    }
+    .file-item:hover { background: var(--surface-muted); }
+    .file-item.active {
+      background: var(--primary-soft);
+      color: var(--primary);
+      border-color: rgba(37, 99, 235, 0.25);
+      font-weight: 600;
+    }
+    .file-name {
+      font-family: var(--mono);
+      font-size: 12px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .history-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      padding: 10px 12px;
+    }
+    .history-list {
+      flex: 1;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding-right: 2px;
+    }
+    .commit-card {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 9px;
+      background: var(--bg);
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .commit-card.active-ref {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .commit-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .sha {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--primary);
+    }
+    .commit-time { font-size: 11px; color: var(--text-muted); }
+    .commit-msg {
+      font-size: 12px;
+      line-height: 1.35;
+      color: var(--text);
+      word-break: break-word;
+    }
+    .commit-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      padding-top: 2px;
+    }
+
+    /* Main Content */
+    .main-area {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .sub-banner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 18px;
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .main-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 24px 96px 24px;
+    }
+    .container {
+      max-width: 1160px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* Section & Sentence Cards */
+    .block-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+    }
+    .block-head {
+      padding: 9px 14px;
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .block-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .heading-block {
+      padding: 12px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-weight: 700;
+    }
+    .heading-block.section { font-size: 18px; border-left: 4px solid var(--primary); }
+    .heading-block.subsection { font-size: 15px; border-left: 3px solid var(--text-muted); }
+
+    .sent-row {
+      padding: 12px 14px;
+      border-top: 1px solid var(--border);
+      transition: background 120ms ease;
+    }
+    .sent-row:first-child { border-top: 0; }
+    .sent-row:hover { background: rgba(37, 99, 235, 0.035); }
+    .sent-row.has-note {
+      border-left: 3px solid var(--warning);
+      background: var(--warning-soft);
+    }
+    .sent-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .sent-id {
+      font-family: var(--mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .sent-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    .sent-grid.zh-only { grid-template-columns: 1fr; }
+    .en-col {
+      font-size: 14.5px;
+      line-height: 1.65;
+      color: var(--text);
+      user-select: text;
+    }
+    .zh-col {
+      font-size: 14.5px;
+      line-height: 1.72;
+      color: var(--text);
+      border-left: 1px solid var(--border);
+      padding-left: 16px;
+    }
+    .sent-grid.zh-only .zh-col {
+      border-left: 0;
+      padding-left: 0;
+    }
+    .zh-empty {
+      color: var(--text-muted);
+      font-size: 12.5px;
+      font-style: italic;
+    }
+    .cite-pill {
+      display: inline-block;
+      padding: 0 5px;
+      margin: 0 1px;
+      border-radius: 4px;
+      font-family: var(--mono);
+      font-size: 12px;
+      background: var(--primary-soft);
+      color: var(--primary);
+      cursor: pointer;
+    }
+    .cite-pill:hover { text-decoration: underline; }
+
+    .note-box {
+      margin-top: 8px;
+      display: flex;
+      gap: 8px;
+    }
+    .note-box input {
+      flex: 1;
+      padding: 5px 9px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 12.5px;
+    }
+
+    /* Diff Viewer */
+    .diff-controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .diff-body {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.7;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .diff-add { background: var(--diff-add-bg); color: var(--diff-add-fg); padding: 1px 2px; border-radius: 3px; }
+    .diff-del { background: var(--diff-del-bg); color: var(--diff-del-fg); text-decoration: line-through; padding: 1px 2px; border-radius: 3px; }
+
+    /* Raw TeX Viewer */
+    .raw-tex {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      font-family: var(--mono);
+      font-size: 12.5px;
+      line-height: 1.6;
+    }
+    .raw-line {
+      display: grid;
+      grid-template-columns: 48px 1fr;
+      border-bottom: 1px solid rgba(128, 128, 128, 0.08);
+    }
+    .raw-ln {
+      padding: 2px 8px;
+      text-align: right;
+      color: var(--text-muted);
+      background: var(--surface-muted);
+      user-select: none;
+    }
+    .raw-code {
+      padding: 2px 12px;
+      white-space: pre-wrap;
+      word-break: break-word;
+      user-select: text;
+    }
+
+    /* Floating Popovers */
+    .popover {
+      position: fixed;
+      z-index: 50;
+      width: 390px;
+      max-width: calc(100vw - 24px);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      padding: 12px;
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .popover.open { display: flex; }
+    .popover-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .popover-quote {
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--surface-muted);
+      padding: 6px 8px;
+      border-radius: 6px;
+      max-height: 70px;
+      overflow-y: auto;
+      font-style: italic;
+    }
+    .popover-result {
+      font-size: 13.5px;
+      line-height: 1.55;
+      color: var(--text);
+      white-space: pre-wrap;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(15, 23, 42, 0.45);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 580px;
+      max-width: 100%;
+      max-height: 85vh;
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .modal h2 { margin: 0; font-size: 16px; }
+    .modal-box {
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    /* Bottom Notes Bar */
+    .notes-drawer {
+      position: fixed;
+      right: 20px;
+      bottom: 14px;
+      z-index: 40;
+      width: 420px;
+      max-width: calc(100vw - 32px);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .notes-drawer-head {
+      padding: 8px 12px;
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .notes-drawer-body { padding: 10px 12px; display: none; flex-direction: column; gap: 8px; }
+    .notes-drawer.expanded .notes-drawer-body { display: flex; }
+    .notes-drawer textarea {
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
+      padding: 8px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      transform: translateX(-50%);
+      z-index: 80;
+      padding: 8px 16px;
+      border-radius: 8px;
+      background: var(--text);
+      color: var(--bg);
+      font-size: 12.5px;
+      font-weight: 500;
+      box-shadow: var(--shadow);
+      display: none;
+    }
+    .toast.show { display: block; }
+
+    .term-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    .term-table th, .term-table td { border-top: 1px solid var(--border); padding: 9px 12px; text-align: left; vertical-align: top; }
+    .term-table th { background: var(--surface-muted); font-size: 11.5px; color: var(--text-muted); font-weight: 600; }
+    .term-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+    .term-field label { display: block; font-size: 11.5px; color: var(--text-muted); margin-bottom: 4px; font-weight: 600; }
+    .term-field input { width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); font-size: 12.5px; }
+
+    /* Figure Preview & Lightbox */
+    .figure-card.is-commented { border-style: dashed; opacity: 0.92; }
+    .figure-media {
+      padding: 12px 14px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      align-items: center;
+    }
+    .figure-img {
+      max-width: 100%;
+      max-height: 460px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+      cursor: zoom-in;
+      object-fit: contain;
+    }
+    .figure-pdf-frame {
+      width: 100%;
+      height: 420px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #fff;
+    }
+    .figure-missing {
+      width: 100%;
+      padding: 18px 14px;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      background: var(--surface-muted);
+      color: var(--text-muted);
+      font-size: 12.5px;
+      text-align: center;
+      line-height: 1.6;
+    }
+    .figure-desc {
+      padding: 8px 14px;
+      font-size: 12px;
+      color: var(--text-muted);
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+    }
+    .lightbox-modal {
+      width: min(1160px, 94vw);
+      height: min(88vh, 900px);
+      max-height: 92vh;
+      padding: 14px;
+    }
+    .lightbox-body {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .lightbox-body img { max-width: 100%; max-height: 100%; object-fit: contain; background: #fff; }
+    .lightbox-body iframe { width: 100%; height: 100%; border: 0; background: #fff; }
+
+    /* Full Paper PDF Preview Tab */
+    .pdf-pane {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      height: calc(100vh - 140px);
+      min-height: 540px;
+    }
+    .pdf-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+    }
+    .pdf-viewer-frame {
+      flex: 1;
+      min-height: 460px;
+      width: 100%;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #fff;
+    }
+    .pdf-log-box {
+      max-height: 220px;
+      overflow: auto;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+    }
+
+    /* AI Revision Console (Right Docked Split Panel) */
+    .revise-panel {
+      width: 440px;
+      flex-shrink: 0;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      display: none;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .revise-panel.open { display: flex; }
+    .revise-head {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--surface-muted);
+    }
+    .revise-config {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      background: var(--surface);
+      font-size: 12px;
+    }
+    .revise-cfg-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .revise-cfg-field {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .revise-cfg-field label {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .revise-cfg-field select {
+      width: 100%;
+      padding: 5px 7px;
+      font-size: 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+    }
+    .revise-notes-sec {
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      max-height: 215px;
+      display: flex;
+      flex-direction: column;
+      flex-shrink: 0;
+    }
+    .revise-notes-bar {
+      padding: 7px 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      background: var(--surface-muted);
+    }
+    .revise-notes-list {
+      overflow-y: auto;
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .revise-note-item {
+      border: 1px solid rgba(217, 119, 6, 0.35);
+      background: var(--surface);
+      border-radius: 7px;
+      padding: 7px 9px;
+      font-size: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .revise-note-quote {
+      font-size: 11px;
+      color: var(--text-muted);
+      font-style: italic;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .revise-chat-feed {
+      flex: 1;
+      overflow-y: auto;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background: var(--bg);
+    }
+    .revise-turn {
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--surface);
+      overflow: hidden;
+      font-size: 12.5px;
+      flex-shrink: 0;
+    }
+    .revise-turn.undone { opacity: 0.62; border-style: dashed; }
+    .revise-turn-user {
+      padding: 8px 10px;
+      background: var(--primary-soft);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .revise-turn-ai {
+      padding: 9px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      line-height: 1.55;
+    }
+    .revise-file-diff {
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      background: var(--bg);
+      font-size: 11.5px;
+    }
+    .revise-mini-diff {
+      margin-top: 6px;
+      max-height: 165px;
+      overflow-y: auto;
+      padding: 6px 8px;
+      border-radius: 5px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .revise-composer {
+      padding: 10px 12px;
+      border-top: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      flex-shrink: 0;
+    }
+    .revise-composer textarea {
+      width: 100%;
+      resize: vertical;
+      min-height: 64px;
+      max-height: 160px;
+      padding: 7px 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      font-size: 12.5px;
+      line-height: 1.45;
+    }
+
+    @media (max-width: 900px) {
+      .workspace { flex-direction: column; }
+      .sidebar { width: 100%; height: 220px; border-right: 0; border-bottom: 1px solid var(--border); }
+      .revise-panel { width: 100%; height: 380px; border-left: 0; border-top: 1px solid var(--border); }
+      .sent-grid { grid-template-columns: 1fr; }
+      .zh-col { border-left: 0; padding-left: 0; border-top: 1px dashed var(--border); padding-top: 8px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>Paper Workbench</h1>
+      <select id="project-select" class="ctrl" title="切换当前论文项目" style="max-width:190px;font-weight:600;"></select>
+      <span id="active-file-pill" class="pill info">main.tex</span>
+      <span id="active-ref-pill" class="pill">当前工作区</span>
+      <button id="back-worktree-btn" class="btn btn-sm btn-warning" style="display:none;">回到当前工作区</button>
+    </div>
+
+    <div class="toolbar-group">
+      <div class="segmented" id="view-tabs">
+        <button data-tab="bilingual" class="active">中英对照</button>
+        <button data-tab="zh">纯中文速读</button>
+        <button data-tab="diff">版本 Diff</button>
+        <button data-tab="raw">TeX 原文</button>
+        <button data-tab="pdf">PDF 预览</button>
+        <button data-tab="terminology">术语表 <span id="term-badge" class="pill ok" style="margin-left:3px;">0</span></button>
+      </div>
+
+      <select id="provider-select" class="ctrl" title="翻译引擎"></select>
+      <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--text-muted);cursor:pointer;">
+        <input type="checkbox" id="force-retranslate" /> 重译
+      </label>
+      <button id="translate-all-btn" class="btn btn-primary">一键翻译全文</button>
+      <button id="stop-translate-btn" class="btn btn-danger" style="display:none;">停止 (<span id="translate-progress">0/0</span>)</button>
+      <button id="recompile-pdf-btn" class="btn" title="重新编译整篇论文 main.tex 为 PDF">Recompile PDF</button>
+      <button id="toggle-console-btn" class="btn btn-primary" style="background:#0f766e;border-color:#0f766e;" title="打开/收起 AI 改稿对话台（联动宏观意见与全部句级批注）">
+        AI 改稿对话台 <span id="console-notes-badge" class="pill" style="background:rgba(255,255,255,0.22);color:#fff;border:0;">0 批注</span>
+      </button>
+
+      <button id="commit-btn" class="btn" style="display:none;">Commit 改动 (<span id="dirty-count">0</span>)</button>
+      <button id="overleaf-btn" class="btn">Overleaf 同步 <span id="overleaf-badge" class="pill">检查中</span></button>
+      <button id="settings-btn" class="btn" title="配置项目、Overleaf Git、GitHub Git 与大模型 / OAuth">⚙️ 设置</button>
+      <button id="theme-btn" class="btn btn-sm" title="切换深浅主题">明/暗</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar">
+      <div class="side-section">
+        <div class="side-title">
+          <span>论文文件 (paper/overleaf)</span>
+          <span id="other-dirty-badge" class="pill" title="工作区其他目录未提交改动，操作论文时会自动隔离保留"></span>
+        </div>
+        <div id="file-list" class="file-list"></div>
+      </div>
+
+      <div class="side-section" id="asset-side-section" style="display:none;">
+        <div class="side-title">
+          <span>图片资源</span>
+          <span id="asset-count-badge" class="pill">0</span>
+        </div>
+        <div id="asset-list" class="file-list"></div>
+      </div>
+
+      <div class="history-wrap">
+        <div class="side-title">
+          <span>Git 版本历史</span>
+          <label style="display:inline-flex;align-items:center;gap:4px;font-weight:500;text-transform:none;letter-spacing:0;cursor:pointer;">
+            <input type="checkbox" id="history-scope-all" /> 全部文件
+          </label>
+        </div>
+        <div id="history-list" class="history-list"></div>
+      </div>
+    </aside>
+
+    <main class="main-area">
+      <div class="sub-banner">
+        <span id="banner-info">提示：单句点「+ 批注」或划词点「+ 加入批注」会跨章节自动保存，并在右侧<strong>「AI 改稿对话台」</strong>结合你的宏观意见（可选）直接调用所选模型与推理等级改稿。</span>
+        <span id="translator-status" class="pill">检测引擎中...</span>
+      </div>
+
+      <div id="main-scroll" class="main-scroll">
+        <div id="main-content" class="container"></div>
+      </div>
+    </main>
+
+    <!-- Docked Right-Side AI Revision Console -->
+    <aside id="revise-panel" class="revise-panel open">
+      <div class="revise-head">
+        <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+          <strong style="font-size:13.5px;">AI 改稿对话台</strong>
+          <span id="rev-tier-pill" class="pill info" style="display:none;"></span>
+        </div>
+        <div style="display:flex;gap:4px;">
+          <button id="rev-clear-history-btn" class="btn btn-sm" title="清空历史对话记录">清空记录</button>
+          <button id="rev-close-btn" class="btn btn-sm" title="收起对话台">收起</button>
+        </div>
+      </div>
+
+      <div class="revise-config">
+        <div class="revise-cfg-row">
+          <div class="revise-cfg-field">
+            <label style="display:flex;align-items:center;justify-content:space-between;">
+              <span>改稿模型 (Model)</span>
+              <button id="rev-refresh-models-btn" class="btn btn-sm" style="padding:0 5px;font-size:10.5px;" title="从本机 agy 实时刷新可用模型目录（不消耗推理配额）">↻ 刷新</button>
+            </label>
+            <select id="rev-family-select"><option value="">正在读取模型目录...</option></select>
+          </div>
+          <div class="revise-cfg-field">
+            <label>推理能力 (Reasoning)</label>
+            <select id="rev-effort-select"><option value="">-</option></select>
+          </div>
+        </div>
+        <div class="revise-cfg-field">
+          <label>作用范围 (Scope)</label>
+          <select id="rev-scope-select">
+            <option value="smart">智能范围（有批注改批注章节 + 当前章节；无批注改当前章节）</option>
+            <option value="annotated">仅修改带有批注的章节文件</option>
+            <option value="all_text">全稿所有正文章节 (Text/*.tex)</option>
+          </select>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;padding-top:2px;color:var(--text-muted);font-size:11.5px;">
+          <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+            <input type="checkbox" id="rev-clear-notes" checked /> 改完归档已处理批注
+          </label>
+          <label style="display:inline-flex;align-items:center;gap:4px;cursor:pointer;">
+            <input type="checkbox" id="rev-auto-commit" /> 改后自动 Commit
+          </label>
+        </div>
+      </div>
+
+      <div class="revise-notes-sec">
+        <div id="rev-notes-toggle" class="revise-notes-bar">
+          <span>待处理句级批注 (<span id="notes-count">0</span>)</span>
+          <div style="display:flex;gap:5px;" onclick="event.stopPropagation();">
+            <button id="copy-notes-btn" class="btn btn-sm">复制批注</button>
+            <button id="clear-notes-btn" class="btn btn-sm btn-danger">清空</button>
+          </div>
+        </div>
+        <div id="rev-notes-list" class="revise-notes-list"></div>
+      </div>
+
+      <div id="rev-chat-list" class="revise-chat-feed"></div>
+
+      <div class="revise-composer">
+        <textarea id="rev-macro-input" rows="3" placeholder="输入宏观修改意见（可选，如：把所有 6DoF 改直白、精简冗余过渡句）。若上方已有句级批注，此处留空也可直接发送按批注修改..."></textarea>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <span id="rev-payload-hint" style="font-size:11.5px;color:var(--text-muted);">等待输入意见或添加批注</span>
+          <div style="display:flex;gap:6px;">
+            <button id="rev-stop-btn" class="btn btn-sm btn-danger" style="display:none;">停止</button>
+            <button id="rev-send-btn" class="btn btn-primary" style="background:#0f766e;border-color:#0f766e;">发送并改稿</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Selection Translation Popover -->
+  <div id="sel-popover" class="popover">
+    <div class="popover-head">
+      <span id="sel-mode-label">划词翻译</span>
+      <div style="display:flex;gap:4px;">
+        <button id="sel-switch-neon" class="btn btn-sm">Gemini Neon</button>
+        <button id="sel-switch-google" class="btn btn-sm">Google 极速</button>
+        <button id="sel-switch-ollama" class="btn btn-sm">Ollama 精译</button>
+        <button id="sel-close-btn" class="btn btn-sm">×</button>
+      </div>
+    </div>
+    <div id="sel-quote" class="popover-quote"></div>
+    <div id="sel-result" class="popover-result">正在翻译...</div>
+    <div style="display:flex;justify-content:flex-end;gap:6px;">
+      <button id="sel-copy-btn" class="btn btn-sm">复制译文</button>
+      <button id="sel-note-btn" class="btn btn-sm btn-primary">+ 加入批注</button>
+    </div>
+  </div>
+
+  <!-- Citation Hover/Click Card -->
+  <div id="cite-popover" class="popover" style="width:360px;">
+    <div class="popover-head">
+      <span id="cite-key">Citation</span>
+      <button id="cite-close-btn" class="btn btn-sm">×</button>
+    </div>
+    <div id="cite-detail" style="font-size:12.5px;line-height:1.5;"></div>
+  </div>
+
+  <!-- Figure / Asset Lightbox Modal -->
+  <div id="asset-modal" class="modal-backdrop">
+    <div class="modal lightbox-modal">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <h2 id="asset-modal-title" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">图片预览</h2>
+          <span id="asset-modal-meta" class="pill"></span>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <a id="asset-modal-open" class="btn btn-sm" target="_blank" rel="noopener">新标签打开</a>
+          <button id="asset-modal-close" class="btn btn-sm">关闭</button>
+        </div>
+      </div>
+      <div id="asset-modal-body" class="lightbox-body"></div>
+    </div>
+  </div>
+
+  <!-- Restore Confirmation Modal -->
+  <div id="restore-modal" class="modal-backdrop">
+    <div class="modal">
+      <h2>恢复到历史 Git 版本</h2>
+      <div id="restore-summary" class="modal-box"></div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;">
+          <input type="radio" name="restore-scope" value="file" checked />
+          <span><strong>仅恢复当前文件</strong>（<code id="restore-file-name"></code>）：不影响其他章节文件。</span>
+        </label>
+        <label style="display:flex;align-items:flex-start;gap:8px;font-size:13px;cursor:pointer;">
+          <input type="radio" name="restore-scope" value="all" />
+          <span><strong>恢复整个 <code>paper/overleaf/</code> 目录</strong>：同步回退所有章节、<code>main.tex</code> 与 <code>references.bib</code>（严禁触碰 <code>backend/</code> 等其他代码，保留 <code>live.main.tex</code>）。</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-muted);cursor:pointer;">
+          <input type="checkbox" id="restore-autosnap" checked />
+          <span>恢复前自动提交当前未保存的论文改动作为安全快照（可随时切换回来）</span>
+        </label>
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button id="restore-cancel-btn" class="btn">取消</button>
+        <button id="restore-confirm-btn" class="btn btn-primary">确认切换并提交</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Commit Modal -->
+  <div id="commit-modal" class="modal-backdrop">
+    <div class="modal">
+      <h2>保存论文改动到 Git（自动同步 GitHub）</h2>
+      <div id="commit-files-box" class="modal-box"></div>
+      <label style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;">
+        <span>Commit 信息（Conventional Commits）：</span>
+        <input id="commit-message-input" type="text" value="docs(paper): update manuscript from paper workbench" style="padding:7px 10px;border:1px solid var(--border);border-radius:7px;background:var(--bg);" />
+      </label>
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button id="commit-cancel-btn" class="btn">取消</button>
+        <button id="commit-confirm-btn" class="btn btn-primary">确认 Commit</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Overleaf Sync Modal -->
+  <div id="overleaf-modal" class="modal-backdrop">
+    <div class="modal" style="width:640px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;">
+        <h2>Overleaf 一键同步</h2>
+        <button id="overleaf-refresh-btn" class="btn btn-sm">刷新远端状态</button>
+      </div>
+      <div id="overleaf-status-box" class="modal-box">正在获取 Overleaf 状态...</div>
+      <div id="overleaf-conflict-box" class="modal-box" style="display:none;border-color:var(--danger);background:var(--danger-soft);"></div>
+      <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;">
+        <button id="overleaf-close-btn" class="btn">关闭</button>
+        <button id="overleaf-pull-btn" class="btn">仅拉取 Overleaf</button>
+        <button id="overleaf-push-btn" class="btn">仅推送到 Overleaf</button>
+        <button id="overleaf-sync-btn" class="btn btn-primary">智能双向同步</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings & Project / Git / LLM OAuth Modal -->
+  <div id="settings-modal" class="modal-backdrop">
+    <div class="modal" style="width:760px;max-width:95vw;max-height:90vh;overflow-y:auto;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <h2>工作台配置中心</h2>
+        <div class="segmented" id="settings-tabs">
+          <button data-stab="projects" class="active">项目管理</button>
+          <button data-stab="git">Overleaf / GitHub Git</button>
+          <button data-stab="llm">大模型与 OAuth</button>
+        </div>
+      </div>
+
+      <div id="settings-tab-projects" style="display:flex;flex-direction:column;gap:10px;">
+        <div class="modal-box" style="font-size:12px;">
+          <div style="font-weight:700;margin-bottom:6px;">已保存的论文项目（点击切换，无需重启）</div>
+          <div id="settings-project-list" style="display:flex;flex-direction:column;gap:6px;"></div>
+        </div>
+        <div class="modal-box" style="font-size:12px;display:flex;flex-direction:column;gap:8px;">
+          <div style="font-weight:700;">添加 / 更新论文项目</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <label>项目名称<input id="proj-name-input" class="ctrl" style="width:100%;margin-top:3px;" placeholder="e.g. My SIGGRAPH Paper" /></label>
+            <label>仓库根目录（repoRoot）<input id="proj-root-input" class="ctrl" style="width:100%;margin-top:3px;" placeholder="e.g. C:\Users\you\papers\my-paper" /></label>
+            <label>论文目录（paperDir，留空自动探测，根目录填 .）<input id="proj-paperdir-input" class="ctrl" style="width:100%;margin-top:3px;" placeholder=". 或 paper/overleaf" /></label>
+            <label>主入口文件（mainTex）<input id="proj-maintex-input" class="ctrl" style="width:100%;margin-top:3px;" value="main.tex" /></label>
+            <label>术语表路径（可选）<input id="proj-term-input" class="ctrl" style="width:100%;margin-top:3px;" placeholder="terminology.json" /></label>
+            <label>写作规范文件路径（可选）<input id="proj-rules-input" class="ctrl" style="width:100%;margin-top:3px;" placeholder="WRITING_RULES.md" /></label>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button id="proj-save-btn" class="btn btn-primary btn-sm">保存并切换到此项目</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="settings-tab-git" style="display:none;flex-direction:column;gap:10px;">
+        <div id="git-repo-banner" class="modal-box" style="font-size:12px;">正在检测 Git 仓库...</div>
+        <div class="modal-box" style="font-size:12px;display:flex;flex-direction:column;gap:8px;">
+          <div style="font-weight:700;">Overleaf Git Remote 配置</div>
+          <div style="display:grid;grid-template-columns:120px 1fr 120px;gap:8px;">
+            <label>Remote 名<input id="ol-remote-name" class="ctrl" style="width:100%;margin-top:3px;" value="overleaf" /></label>
+            <label>Overleaf Git URL<input id="ol-remote-url" class="ctrl" style="width:100%;margin-top:3px;" placeholder="https://git.overleaf.com/<project-id>" /></label>
+            <label>分支<input id="ol-remote-branch" class="ctrl" style="width:100%;margin-top:3px;" value="main" /></label>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button id="ol-remote-test-btn" class="btn btn-sm">测试连接</button>
+            <button id="ol-remote-save-btn" class="btn btn-primary btn-sm">保存 Overleaf Remote</button>
+          </div>
+          <div id="ol-remote-msg" style="font-size:11.5px;color:var(--text-muted);"></div>
+        </div>
+
+        <div class="modal-box" style="font-size:12px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <div style="font-weight:700;">GitHub Git Remote 配置与一键推送</div>
+            <button id="gh-status-refresh-btn" class="btn btn-sm">检查 GitHub 状态</button>
+          </div>
+          <div style="display:grid;grid-template-columns:120px 1fr 120px;gap:8px;">
+            <label>Remote 名<input id="gh-remote-name" class="ctrl" style="width:100%;margin-top:3px;" value="origin" /></label>
+            <label>GitHub 仓库 URL<input id="gh-remote-url" class="ctrl" style="width:100%;margin-top:3px;" placeholder="https://github.com/user/repo.git" /></label>
+            <label>分支<input id="gh-remote-branch" class="ctrl" style="width:100%;margin-top:3px;" placeholder="main" /></label>
+          </div>
+          <div id="gh-status-box" style="font-size:11.5px;color:var(--text-muted);">点击「检查 GitHub 状态」查看同步情况。</div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button id="gh-remote-test-btn" class="btn btn-sm">测试连接</button>
+            <button id="gh-remote-save-btn" class="btn btn-sm">保存 GitHub Remote</button>
+            <button id="gh-push-btn" class="btn btn-primary btn-sm">安全推送到 GitHub</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="settings-tab-llm" style="display:none;flex-direction:column;gap:10px;">
+        <div class="modal-box" style="font-size:12px;display:flex;flex-direction:column;gap:8px;">
+          <div style="font-weight:700;">默认 AI 改稿后端</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <label>优先后端
+              <select id="llm-backend-select" class="ctrl" style="width:100%;margin-top:3px;">
+                <option value="auto">自动探测（Antigravity → OpenAI/OAuth → Ollama）</option>
+                <option value="agy">Antigravity CLI (OAuth)</option>
+                <option value="openai">OpenAI-Compatible API / OAuth 2.0</option>
+                <option value="ollama">本地 Ollama</option>
+              </select>
+            </label>
+            <label>Antigravity CLI (`agy`) 路径（可选）
+              <input id="llm-agy-bin" class="ctrl" style="width:100%;margin-top:3px;" placeholder="留空自动探测 ~/.gemini/bin/agy" />
+            </label>
+          </div>
+        </div>
+
+        <div class="modal-box" style="font-size:12px;display:flex;flex-direction:column;gap:8px;">
+          <div style="font-weight:700;">OpenAI-Compatible API / OAuth Bearer 配置</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <label>API Base URL<input id="llm-openai-url" class="ctrl" style="width:100%;margin-top:3px;" placeholder="https://api.openai.com/v1" /></label>
+            <label>默认模型<input id="llm-openai-model" class="ctrl" style="width:100%;margin-top:3px;" placeholder="gpt-4.1 / gemini-2.5-pro / deepseek-chat" /></label>
+            <label>认证方式
+              <select id="llm-openai-authtype" class="ctrl" style="width:100%;margin-top:3px;">
+                <option value="api_key">API Key（或环境变量 OPENAI_API_KEY）</option>
+                <option value="oauth_bearer">OAuth 2.0 Bearer Token（下方授权获取）</option>
+              </select>
+            </label>
+            <label>API Key（留空保持不变）<input id="llm-openai-key" type="password" class="ctrl" style="width:100%;margin-top:3px;" placeholder="sk-..." /></label>
+          </div>
+          <div id="llm-openai-key-status" style="font-size:11.5px;color:var(--text-muted);"></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button id="llm-openai-test-btn" class="btn btn-sm">测试 OpenAI / OAuth 连通性</button>
+          </div>
+        </div>
+
+        <div class="modal-box" style="font-size:12px;display:flex;flex-direction:column;gap:8px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;">
+            <div style="font-weight:700;">OAuth 2.0 Device Flow 登录（RFC 8628）</div>
+            <span id="oauth-status-pill" class="pill">未连接</span>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <label>提供方名称<input id="oauth-provider-name" class="ctrl" style="width:100%;margin-top:3px;" placeholder="e.g. Custom OAuth / Copilot" /></label>
+            <label>Client ID<input id="oauth-client-id" class="ctrl" style="width:100%;margin-top:3px;" placeholder="OAuth client_id" /></label>
+            <label>Device Authorization URL<input id="oauth-device-url" class="ctrl" style="width:100%;margin-top:3px;" placeholder="https://.../oauth/device/code" /></label>
+            <label>Token URL<input id="oauth-token-url" class="ctrl" style="width:100%;margin-top:3px;" placeholder="https://.../oauth/token" /></label>
+            <label>Scope（可选）<input id="oauth-scope" class="ctrl" style="width:100%;margin-top:3px;" placeholder="read:user model:inference" /></label>
+            <label>手动粘贴 OAuth Access Token（可选）<input id="oauth-manual-token" type="password" class="ctrl" style="width:100%;margin-top:3px;" placeholder="Bearer token..." /></label>
+          </div>
+          <div id="oauth-device-box" style="display:none;padding:8px;border-radius:6px;background:var(--primary-soft);border:1px solid var(--primary);font-size:12px;"></div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;">
+            <button id="oauth-logout-btn" class="btn btn-sm" style="display:none;">断开 OAuth</button>
+            <button id="oauth-start-btn" class="btn btn-sm">发起 OAuth 设备码登录</button>
+          </div>
+        </div>
+
+        <div class="modal-box" style="font-size:12px;display:flex;flex-direction:column;gap:8px;">
+          <div style="font-weight:700;">本地 Ollama 与翻译代理</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;">
+            <label>Ollama URL<input id="llm-ollama-url" class="ctrl" style="width:100%;margin-top:3px;" placeholder="http://127.0.0.1:11434" /></label>
+            <label>Ollama 模型（可选）<input id="llm-ollama-model" class="ctrl" style="width:100%;margin-top:3px;" placeholder="qwen2.5:7b" /></label>
+            <label>Google 翻译 HTTP 代理（可选）<input id="llm-google-proxy" class="ctrl" style="width:100%;margin-top:3px;" placeholder="http://127.0.0.1:7890" /></label>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button id="llm-save-btn" class="btn btn-primary">保存大模型与 OAuth 配置</button>
+        </div>
+      </div>
+
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+        <button id="settings-close-btn" class="btn">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const savedProvider = (() => {
+      try { return localStorage.getItem('paper-workbench-provider') || 'auto'; } catch { return 'auto'; }
+    })();
+
+    const state = {
+      meta: null,
+      file: 'Text/01_introduction.tex',
+      ref: '__WORKTREE__',
+      tab: 'bilingual',
+      provider: savedProvider,
+      model: '',
+      doc: null,
+      history: null,
+      historyScopeAll: false,
+      diffData: null,
+      diffFrom: 'PARENT',
+      diffTo: '__WORKTREE__',
+      diffMode: 'word',
+      translations: {},
+      annotations: [],
+      annotationCounts: {},
+      revCatalog: null,
+      revFamilyId: (() => { try { return localStorage.getItem('paper-workbench-rev-family') || ''; } catch { return ''; } })(),
+      revEffort: (() => { try { return localStorage.getItem('paper-workbench-rev-effort') || ''; } catch { return ''; } })(),
+      revTurns: [],
+      revRunning: false,
+      revStreamState: null,
+      revController: null,
+      revNotesCollapsed: false,
+      streamController: null,
+      pendingRestoreSha: null,
+      terminology: null,
+      termSearch: '',
+      termEditId: null,
+      termFormOpen: false,
+      lastSelection: { text: '', context: '', sentId: '', mode: 'selection' },
+    };
+
+    const $ = id => document.getElementById(id);
+
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(msg) {
+      const el = $('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.remove('show'), 2800);
+    }
+
+    async function apiGet(url) {
+      const r = await fetch(url);
+      const j = await r.json();
+      if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      return j;
+    }
+
+    async function apiPost(url, body) {
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const j = await r.json();
+      if (!r.ok || !j.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      return j;
+    }
+
+    function formatTime(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      const pad = n => String(n).padStart(2, '0');
+      return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function formatEnglishWithCitations(plainText, rawTex) {
+      let html = esc(plainText);
+      // Highlight bracket citations or Figure/Section refs cleanly.
+      html = html.replace(/(\[[^\]]+\])/g, match => {
+        return `<span class="cite-pill" data-cite-text="${esc(match)}">${match}</span>`;
+      });
+      return html;
+    }
+
+    function formatProviderBadge(tr) {
+      if (!tr) return '';
+      if (tr.provider === 'antigravity' || tr.model === 'gemini-4-neon-low') return 'Gemini Neon (Low)';
+      if (tr.provider === 'openai') return tr.model || 'OpenAI/OAuth';
+      if (tr.provider === 'ollama') return tr.model || 'Ollama';
+      return 'Google';
+    }
+
+    function renderProjectSwitcher() {
+      const projSel = $('project-select');
+      const projects = state.meta?.settings?.projects || [];
+      const activeId = state.meta?.projectId || state.meta?.settings?.activeProjectId || '';
+      if (!projects.length) {
+        projSel.innerHTML = `<option value="">${esc(state.meta?.projectName || '当前项目')}</option>`;
+        return;
+      }
+      projSel.innerHTML = projects.map(p => (
+        `<option value="${esc(p.id)}" ${p.id === activeId ? 'selected' : ''}>${esc(p.name)} (${esc(p.paperDir || '.')})</option>`
+      )).join('');
+    }
+
+    async function loadMeta() {
+      const meta = await apiGet('/api/meta');
+      state.meta = meta;
+      if (!meta.files.some(f => f.file === state.file)) {
+        state.file = meta.defaultFile;
+      }
+      renderProjectSwitcher();
+
+      // Populate provider dropdown
+      const sel = $('provider-select');
+      const prev = sel.value || state.provider || 'auto';
+      const agyMeta = meta.translationProviders.providers.find(p => p.id === 'antigravity');
+      const openaiMeta = meta.translationProviders.providers.find(p => p.id === 'openai');
+      const ollamaMeta = meta.translationProviders.providers.find(p => p.id === 'ollama');
+      sel.innerHTML = `
+        <option value="auto">智能引擎（优先 ${ollamaMeta?.available ? 'Ollama ' + ollamaMeta.defaultModel : (openaiMeta?.available ? 'OpenAI/OAuth' : 'Google 极速')}）</option>
+        <option value="antigravity">Antigravity CLI (OAuth)${agyMeta?.available ? '' : ' [未检测到 agy]'}</option>
+        <option value="openai">OpenAI / OAuth API (${esc(openaiMeta?.defaultModel || 'gpt-4.1')})${openaiMeta?.available ? '' : ' [未配置]'}</option>
+        <option value="ollama">本地 Ollama (${esc(ollamaMeta?.defaultModel || 'qwen2.5:7b')})${ollamaMeta?.available ? '' : ' [离线]'}</option>
+        <option value="google">Google 翻译（极速）</option>
+      `;
+      const allowedProviders = [
+        'auto',
+        'ollama',
+        'google',
+        ...(agyMeta?.available ? ['antigravity'] : []),
+        ...(openaiMeta?.available ? ['openai'] : []),
+      ];
+      sel.value = allowedProviders.includes(prev) ? prev : 'auto';
+      state.provider = sel.value;
+
+      const readyEngines = [
+        ...(agyMeta?.available ? ['Antigravity'] : []),
+        ...(openaiMeta?.available ? ['OpenAI/OAuth'] : []),
+        ...(ollamaMeta?.available ? [`Ollama (${ollamaMeta.defaultModel})`] : []),
+        'Google',
+      ];
+      $('translator-status').textContent = `翻译就绪 · ${readyEngines.join(' + ')}`;
+      $('translator-status').className = (agyMeta?.available || openaiMeta?.available || ollamaMeta?.available) ? 'pill ok' : 'pill warn';
+
+      // Dirty status & other repo files pill
+      const dirtyCount = meta.workingStatus.dirtyFiles.length;
+      $('dirty-count').textContent = String(dirtyCount);
+      $('commit-btn').style.display = dirtyCount > 0 ? 'inline-flex' : 'none';
+      const other = meta.workingStatus.otherDirtyCount;
+      $('other-dirty-badge').textContent = other > 0 ? `隔离保护 ${other} 项` : '干净';
+      $('other-dirty-badge').className = other > 0 ? 'pill info' : 'pill';
+
+      if (meta.annotations) {
+        applyAnnotationsPayload(meta.annotations);
+      }
+
+      renderFileList();
+      renderAssetList();
+      if (meta.pdfStatus) {
+        state.pdfStatus = meta.pdfStatus;
+        if (meta.pdfStatus.hasPdf && !state.pdfUrl) {
+          state.pdfUrl = `/api/pdf?t=${Date.now()}`;
+        }
+      }
+    }
+
+    async function recompileFullPdf({switchToTab = true, openNewWindow = false} = {}) {
+      if (state.pdfCompiling) return;
+      state.pdfCompiling = true;
+      const btn = $('recompile-pdf-btn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = '编译中...';
+      }
+      if (switchToTab) setTab('pdf');
+      else if (state.tab === 'pdf') renderMainView();
+
+      try {
+        const res = await apiPost('/api/pdf/compile', {});
+        state.pdfLastCompile = res;
+        if (res.pdfUrl) state.pdfUrl = res.pdfUrl;
+        const st = await apiGet('/api/pdf/status');
+        state.pdfStatus = st;
+        if (res.hasPdf) {
+          showToast(res.compileOk
+            ? `PDF 编译成功（${(res.durationMs / 1000).toFixed(1)}s）`
+            : `PDF 已生成，但有 ${res.errorCount || 0} 条错误（可展开日志查看）`);
+          if (openNewWindow && res.pdfUrl) {
+            window.open(res.pdfUrl, '_blank', 'noopener');
+          }
+        } else {
+          showToast(`PDF 编译失败（${res.errorCount || 0} 条错误）`);
+        }
+      } catch (err) {
+        state.pdfLastCompile = {ok: false, hasPdf: false, errors: [err.message || String(err)], logTail: err.message || String(err)};
+        showToast(`编译失败：${err.message || err}`);
+      } finally {
+        state.pdfCompiling = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Recompile PDF';
+        }
+        if (state.tab === 'pdf') renderMainView();
+      }
+    }
+
+    function renderPdfView(root) {
+      const st = state.pdfStatus || {};
+      const tc = st.toolchain || {};
+      const last = state.pdfLastCompile || st.lastCompile || null;
+      const hasPdf = Boolean(state.pdfUrl || st.hasPdf);
+      const pdfSrc = state.pdfUrl || (st.hasPdf ? `/api/pdf?t=${Date.now()}` : '');
+
+      const statusBadge = state.pdfCompiling
+        ? '<span class="pill warn">正在编译 main.tex + BibTeX...</span>'
+        : !tc.available
+          ? '<span class="pill err">未检测到本地 pdflatex</span>'
+          : last
+            ? (last.ok || last.compileOk
+                ? `<span class="pill ok">编译通过 · ${(last.durationMs / 1000).toFixed(1)}s · ${formatBytes(last.pdfSize)}</span>`
+                : `<span class="pill warn">已生成 PDF · ${last.errorCount || 0} 错误 / ${last.warningCount || 0} 警告</span>`)
+            : `<span class="pill info">${esc(tc.engine || 'pdfLaTeX 就绪')}</span>`;
+
+      const errPreview = last && ((last.errors && last.errors.length) || (last.warnings && last.warnings.length))
+        ? `
+          <details ${!(last.ok || last.compileOk) ? 'open' : ''}>
+            <summary style="cursor:pointer;font-size:12.5px;font-weight:600;color:var(--text-muted);padding:4px 2px;">
+              编译诊断日志（${last.errorCount || 0} 错误 / ${last.warningCount || 0} 警告）
+            </summary>
+            <div class="pdf-log-box">${esc(
+              [
+                ...(last.errors || []).map(e => '[ERROR] ' + e),
+                ...(last.warnings || []).slice(0, 12).map(w => '[WARN] ' + w),
+                '',
+                '--- 编译输出尾部 ---',
+                last.logTail || '',
+              ].join('\n')
+            )}</div>
+          </details>
+        `
+        : '';
+
+      root.innerHTML = `
+        <div class="pdf-pane">
+          <div class="pdf-toolbar">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <strong>整篇论文 PDF 预览（main.tex）</strong>
+              ${statusBadge}
+              ${last?.compiledAt ? `<span style="font-size:11.5px;color:var(--text-muted);">编译于 ${esc(formatTime(last.compiledAt))}</span>` : ''}
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button id="pdf-tab-recompile-btn" class="btn btn-primary" ${state.pdfCompiling ? 'disabled' : ''}>${state.pdfCompiling ? '编译中...' : 'Recompile'}</button>
+              ${hasPdf ? `<a class="btn" href="${esc(pdfSrc)}" target="_blank" rel="noopener">新浏览器标签页打开 PDF</a>` : ''}
+            </div>
+          </div>
+          ${errPreview}
+          ${hasPdf
+            ? `<iframe class="pdf-viewer-frame" src="${esc(pdfSrc)}#view=FitH" title="Paper PDF"></iframe>`
+            : `<div class="block-card" style="padding:36px 20px;text-align:center;color:var(--text-muted);line-height:1.8;">
+                ${state.pdfCompiling
+                  ? '<div><strong>正在后台执行 pdfLaTeX + BibTeX 编译整篇论文...</strong><br/>首次编译时 MiKTeX 若自动安装宏包可能需要 15–60 秒，请稍候。</div>'
+                  : `<div>点击上方 <strong>Recompile</strong> 按钮即可将当前 <code>${esc(state.meta?.paperDir || '.')}/${esc(state.meta?.mainTex || 'main.tex')}</code> 及全部章节与参考文献编译为完整 PDF 并直接在此预览。</div>`}
+              </div>`}
+        </div>
+      `;
+
+      const rbtn = $('pdf-tab-recompile-btn');
+      if (rbtn) rbtn.addEventListener('click', () => recompileFullPdf({switchToTab: false}));
+    }
+
+    function buildAssetUrl(assetPath, ref = state.ref) {
+      return `/api/asset?path=${encodeURIComponent(assetPath)}&ref=${encodeURIComponent(ref || '__WORKTREE__')}`;
+    }
+
+    function formatBytes(n) {
+      if (!n) return '';
+      if (n < 1024) return `${n} B`;
+      if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+      return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    function openAssetLightbox(assetPath, mime, {ref = state.ref, size = 0} = {}) {
+      const url = buildAssetUrl(assetPath, ref);
+      $('asset-modal-title').textContent = assetPath;
+      $('asset-modal-meta').textContent = `${mime === 'application/pdf' ? 'PDF 矢量图' : '图片'}${size ? ' · ' + formatBytes(size) : ''}`;
+      $('asset-modal-open').href = url;
+      const body = $('asset-modal-body');
+      if (mime === 'application/pdf') {
+        body.innerHTML = `<iframe src="${esc(url)}#view=FitH" title="${esc(assetPath)}"></iframe>`;
+      } else {
+        body.innerHTML = `<img src="${esc(url)}" alt="${esc(assetPath)}" />`;
+      }
+      $('asset-modal').classList.add('open');
+    }
+
+    function closeAssetLightbox() {
+      $('asset-modal').classList.remove('open');
+      $('asset-modal-body').innerHTML = '';
+    }
+
+    function renderAssetList() {
+      const section = $('asset-side-section');
+      const box = $('asset-list');
+      const assets = state.meta?.assets || [];
+      if (!assets.length) {
+        section.style.display = 'none';
+        return;
+      }
+      section.style.display = 'block';
+      $('asset-count-badge').textContent = String(assets.length);
+      box.innerHTML = assets.map(a => `
+        <button class="file-item asset-item" data-asset="${esc(a.file)}" data-mime="${esc(a.mime)}" data-size="${a.size || 0}">
+          <span class="file-name">${esc(a.file)}</span>
+          <span class="pill">${esc(a.ext.replace(/^\./, '').toUpperCase())}</span>
+        </button>
+      `).join('');
+      box.querySelectorAll('.asset-item').forEach(btn => {
+        btn.addEventListener('click', () => {
+          openAssetLightbox(btn.dataset.asset, btn.dataset.mime, {ref: '__WORKTREE__', size: Number(btn.dataset.size || 0)});
+        });
+      });
+    }
+
+    function renderFileList() {
+      const box = $('file-list');
+      const files = state.meta?.files || [];
+      box.innerHTML = files.map(f => {
+        const active = f.file === state.file ? 'active' : '';
+        const noteCnt = state.annotationCounts?.[f.file] || 0;
+        const noteBadge = noteCnt > 0 ? `<span class="pill warn" title="该文件有 ${noteCnt} 条待处理批注">${noteCnt} 批注</span>` : '';
+        const badge = f.dirty ? '<span class="pill info">未提交</span>' : '';
+        return `<button class="file-item ${active}" data-file="${esc(f.file)}">
+          <span class="file-name">${esc(f.file)}</span>
+          <span style="display:inline-flex;gap:4px;flex-shrink:0;">${noteBadge}${badge}</span>
+        </button>`;
+      }).join('');
+      box.querySelectorAll('.file-item').forEach(btn => {
+        btn.addEventListener('click', () => switchFile(btn.dataset.file));
+      });
+    }
+
+    async function loadDocument() {
+      const url = `/api/document?file=${encodeURIComponent(state.file)}&ref=${encodeURIComponent(state.ref)}&provider=${encodeURIComponent(state.provider)}&model=${encodeURIComponent(state.model)}`;
+      const doc = await apiGet(url);
+      state.doc = doc;
+      state.translations = { ...state.translations, ...doc.translations };
+      $('active-file-pill').textContent = state.file;
+      if (state.ref === '__WORKTREE__') {
+        $('active-ref-pill').textContent = '当前工作区';
+        $('active-ref-pill').className = 'pill ok';
+        $('back-worktree-btn').style.display = 'none';
+      } else {
+        $('active-ref-pill').textContent = `历史预览 @${state.ref.slice(0, 8)}`;
+        $('active-ref-pill').className = 'pill warn';
+        $('back-worktree-btn').style.display = 'inline-flex';
+      }
+      renderMainView();
+    }
+
+    async function loadHistory() {
+      const target = state.historyScopeAll ? '' : `&file=${encodeURIComponent(state.file)}`;
+      const hist = await apiGet(`/api/history?limit=40${target}`);
+      state.history = hist;
+      renderHistory();
+    }
+
+    function renderHistory() {
+      const box = $('history-list');
+      const hist = state.history;
+      if (!hist) { box.innerHTML = ''; return; }
+
+      const wtActive = state.ref === '__WORKTREE__' ? 'active-ref' : '';
+      let html = `
+        <div class="commit-card ${wtActive}">
+          <div class="commit-head">
+            <span class="sha">当前工作区</span>
+            ${hist.workingDirty ? '<span class="pill warn">有未提交修改</span>' : '<span class="pill ok">与 HEAD 一致</span>'}
+          </div>
+          <div class="commit-actions">
+            <button class="btn btn-sm" data-act="preview" data-sha="__WORKTREE__">查看</button>
+            <button class="btn btn-sm" data-act="diff-wt">相对 HEAD Diff</button>
+          </div>
+        </div>
+      `;
+
+      for (const c of hist.commits) {
+        const active = state.ref === c.sha ? 'active-ref' : '';
+        const filesHint = c.changedFiles.slice(0, 3).map(f => `${f.status}:${f.file.replace(/^Text\//, '')}`).join(', ');
+        const more = c.changedFiles.length > 3 ? ` +${c.changedFiles.length - 3}` : '';
+        html += `
+          <div class="commit-card ${active}">
+            <div class="commit-head">
+              <span class="sha">${esc(c.shortSha)}</span>
+              <span class="commit-time">${esc(formatTime(c.date))}</span>
+            </div>
+            <div class="commit-msg">${esc(c.subject)}</div>
+            <div style="font-size:11px;color:var(--text-muted);font-family:var(--mono);">${esc(filesHint + more)}</div>
+            <div class="commit-actions">
+              <button class="btn btn-sm" data-act="preview" data-sha="${esc(c.sha)}">预览</button>
+              <button class="btn btn-sm" data-act="diff" data-sha="${esc(c.sha)}" data-parent="${esc(c.parentSha || '')}">看 Diff</button>
+              <button class="btn btn-sm" data-act="restore" data-sha="${esc(c.sha)}" data-msg="${esc(c.subject)}">切换到此版本</button>
+            </div>
+          </div>
+        `;
+      }
+      box.innerHTML = html;
+
+      box.querySelectorAll('button[data-act="preview"]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          state.ref = btn.dataset.sha;
+          if (state.tab === 'diff') setTab('bilingual');
+          await loadDocument();
+          renderHistory();
+        });
+      });
+
+      box.querySelectorAll('button[data-act="diff-wt"]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          state.diffFrom = 'HEAD';
+          state.diffTo = '__WORKTREE__';
+          setTab('diff');
+          await loadDiff();
+        });
+      });
+
+      box.querySelectorAll('button[data-act="diff"]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          state.diffFrom = btn.dataset.parent || 'PARENT';
+          state.diffTo = btn.dataset.sha;
+          setTab('diff');
+          await loadDiff();
+        });
+      });
+
+      box.querySelectorAll('button[data-act="restore"]').forEach(btn => {
+        btn.addEventListener('click', () => openRestoreModal(btn.dataset.sha, btn.dataset.msg));
+      });
+    }
+
+    function setTab(tab) {
+      state.tab = tab;
+      document.querySelectorAll('#view-tabs button').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tab);
+      });
+      renderMainView();
+    }
+
+    async function switchFile(newFile) {
+      if (state.streamController) stopStreamTranslation();
+      state.file = newFile;
+      state.ref = '__WORKTREE__';
+      renderFileList();
+      await Promise.all([loadDocument(), loadHistory()]);
+      if (state.tab === 'diff') await loadDiff();
+    }
+
+    function updateTermBadge() {
+      const badge = $('term-badge');
+      if (!badge || !state.terminology) return;
+      const count = state.terminology.findingCount || 0;
+      badge.textContent = count === 0 ? '0' : `${count} 冲突`;
+      badge.className = count === 0 ? 'pill ok' : 'pill err';
+    }
+
+    async function loadTerminology() {
+      state.terminology = await apiGet('/api/terminology');
+      updateTermBadge();
+      if (state.tab === 'terminology') renderMainView();
+    }
+
+    function renderMainView() {
+      const root = $('main-content');
+      if (state.tab === 'terminology') {
+        renderTerminologyView(root);
+        return;
+      }
+      if (state.tab === 'pdf') {
+        renderPdfView(root);
+        return;
+      }
+      if (!state.doc) { root.innerHTML = ''; return; }
+
+      if (state.tab === 'diff') {
+        renderDiffView(root);
+        return;
+      }
+      if (state.tab === 'raw') {
+        renderRawView(root);
+        return;
+      }
+
+      const zhOnly = state.tab === 'zh';
+      const blocks = state.doc.parsed?.blocks || [];
+      let html = '';
+
+      for (const b of blocks) {
+        if (b.kind === 'heading') {
+          html += `<div class="heading-block ${esc(b.level || 'section')}">${esc(b.title)}</div>`;
+          continue;
+        }
+        if (b.kind === 'input_ref') {
+          html += `
+            <div class="block-card" style="padding:10px 14px;display:flex;align-items:center;justify-content:space-between;">
+              <span>章节引用：<code>\\input{${esc(b.targetFile)}}</code></span>
+              <button class="btn btn-sm btn-primary jump-file-btn" data-target="${esc(b.targetFile)}">打开 ${esc(b.targetFile)}</button>
+            </div>
+          `;
+          continue;
+        }
+        if (b.kind === 'figure') {
+          const imgs = b.images || [];
+          const firstValid = imgs.find(im => im.exists);
+          const mediaHtml = imgs.map(im => {
+            if (!im.exists) {
+              return `
+                <div class="figure-missing">
+                  <div><strong>图片文件尚未就绪</strong>：<code>${esc(state.meta?.paperDir || '.')}/${esc(im.rawPath)}</code></div>
+                  <div style="font-size:11.5px;margin-top:4px;">将对应的 <code>.pdf</code> / <code>.png</code> / <code>.jpg</code> 放入 <code>${esc(state.meta?.paperDir || '.')}</code> 后刷新即可自动预览。</div>
+                </div>
+              `;
+            }
+            const url = buildAssetUrl(im.resolvedFile || im.rawPath, state.ref);
+            if (im.mime === 'application/pdf') {
+              return `
+                <iframe class="figure-pdf-frame" src="${esc(url)}#view=FitH&toolbar=0&navpanes=0" title="${esc(im.resolvedFile || im.rawPath)}"></iframe>
+                <div style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--text-muted);">
+                  <code>${esc(im.resolvedFile || im.rawPath)}</code>
+                  <span>(${esc(formatBytes(im.size))})</span>
+                  <button class="btn btn-sm open-asset-btn" data-asset="${esc(im.resolvedFile || im.rawPath)}" data-mime="${esc(im.mime)}" data-size="${im.size || 0}">放大预览</button>
+                  <a class="btn btn-sm" href="${esc(url)}" target="_blank" rel="noopener">新标签打开</a>
+                </div>
+              `;
+            }
+            return `
+              <img class="figure-img open-asset-btn" src="${esc(url)}" alt="${esc(im.resolvedFile || im.rawPath)}" data-asset="${esc(im.resolvedFile || im.rawPath)}" data-mime="${esc(im.mime)}" data-size="${im.size || 0}" loading="lazy" />
+              <div style="display:flex;gap:8px;align-items:center;font-size:12px;color:var(--text-muted);">
+                <code>${esc(im.resolvedFile || im.rawPath)}</code>
+                <span>(${esc(formatBytes(im.size))})</span>
+                <button class="btn btn-sm open-asset-btn" data-asset="${esc(im.resolvedFile || im.rawPath)}" data-mime="${esc(im.mime)}" data-size="${im.size || 0}">放大预览</button>
+              </div>
+            `;
+          }).join('');
+
+          html += `
+            <div class="block-card figure-card ${b.commented ? 'is-commented' : ''}">
+              <div class="block-head">
+                <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                  <span class="block-title">${esc(b.title)}</span>
+                  ${b.commented ? '<span class="pill warn">草稿占位（LaTeX 已注释）</span>' : '<span class="pill info">正文插图</span>'}
+                  ${firstValid ? `<span class="pill ok">${esc(firstValid.resolvedFile)}</span>` : '<span class="pill">待放图</span>'}
+                </div>
+                <span class="pill">第 ${b.line} 行</span>
+              </div>
+              <div class="figure-media">${mediaHtml || '<div class="figure-missing">未检测到 \\includegraphics 路径</div>'}</div>
+              ${b.description ? `<div class="figure-desc"><strong>无障碍描述 (\Description)：</strong>${esc(b.description)}</div>` : ''}
+              <div>
+                ${b.items.map(it => renderSentenceRow(it, zhOnly)).join('')}
+              </div>
+            </div>
+          `;
+          continue;
+        }
+        if (b.kind === 'todo') {
+          const item = b.items[0];
+          html += `
+            <div class="block-card" style="border-color:var(--warning);background:var(--warning-soft);padding:10px 14px;">
+              <div style="font-size:11.5px;font-weight:700;color:var(--warning);margin-bottom:4px;">TODO 占位提示（第 ${item.line} 行）</div>
+              <div style="font-family:var(--mono);font-size:12px;">${esc(item.plainText)}</div>
+            </div>
+          `;
+          continue;
+        }
+
+        html += `
+          <div class="block-card">
+            <div class="block-head">
+              <span class="block-title">${esc(b.title)}</span>
+              <span class="pill">${b.items.length} 项</span>
+            </div>
+            <div>
+              ${b.items.map(it => renderSentenceRow(it, zhOnly)).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      if (!html) {
+        html = `<div class="block-card" style="padding:20px;color:var(--text-muted);">该文件当前无可展示的正文段落，可切换到「TeX 原文」查看源码。</div>`;
+      }
+      root.innerHTML = html;
+
+      // Wire events inside main content
+      root.querySelectorAll('.jump-file-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchFile(btn.dataset.target));
+      });
+      root.querySelectorAll('.translate-one-btn').forEach(btn => {
+        btn.addEventListener('click', () => translateSingleItem(btn.dataset.id, btn.dataset.force === '1'));
+      });
+      root.querySelectorAll('.note-toggle-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const box = root.querySelector(`.note-box[data-id="${CSS.escape(btn.dataset.id)}"]`);
+          box.style.display = box.style.display === 'none' ? 'flex' : 'none';
+          if (box.style.display === 'flex') box.querySelector('input').focus();
+        });
+      });
+      root.querySelectorAll('.note-input').forEach(inp => {
+        inp.addEventListener('input', () => {
+          const sentId = inp.dataset.id;
+          const line = Number(inp.dataset.line || 0) || null;
+          const row = root.querySelector(`.sent-row[data-sent-id="${CSS.escape(sentId)}"]`);
+          const quote = row?.dataset.en || '';
+          row?.classList.toggle('has-note', Boolean(inp.value.trim()));
+          scheduleSaveAnnotation({file: state.file, sentId, line, quote, note: inp.value});
+        });
+      });
+      root.querySelectorAll('.note-clear-one-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const sentId = btn.dataset.id;
+          const inp = root.querySelector(`.note-input[data-id="${CSS.escape(sentId)}"]`);
+          if (inp) inp.value = '';
+          const box = root.querySelector(`.note-box[data-id="${CSS.escape(sentId)}"]`);
+          if (box) box.style.display = 'none';
+          const row = root.querySelector(`.sent-row[data-sent-id="${CSS.escape(sentId)}"]`);
+          row?.classList.remove('has-note');
+          await saveAnnotationNow({file: state.file, sentId, note: ''});
+        });
+      });
+      root.querySelectorAll('.cite-pill').forEach(pill => {
+        pill.addEventListener('click', e => {
+          e.stopPropagation();
+          showCitationPopover(pill);
+        });
+      });
+      root.querySelectorAll('.open-asset-btn').forEach(el => {
+        el.addEventListener('click', () => {
+          openAssetLightbox(el.dataset.asset, el.dataset.mime, {ref: state.ref, size: Number(el.dataset.size || 0)});
+        });
+      });
+    }
+
+    function sentenceTermFindings(it) {
+      const list = state.doc?.terminologyFindings || [];
+      if (!list.length) return [];
+      const hay = `${it.rawTex || ''}\n${it.plainText || ''}`;
+      return list.filter(f => {
+        if (!f.matched) return false;
+        const escRe = String(f.matched).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const caseOnly = f.code === 'TERM_PROHIBITED' && /^[A-Z0-9/_-]+$/.test(f.matched);
+        const re = new RegExp(`(^|[^A-Za-z0-9_-])${escRe}(?=$|[^A-Za-z0-9_-])`, caseOnly ? '' : 'i');
+        return re.test(hay);
+      });
+    }
+
+    function renderSentenceRow(it, zhOnly) {
+      if (it.isTodo) {
+        return `<div class="sent-row" style="background:var(--warning-soft);font-family:var(--mono);font-size:12px;">${esc(it.plainText)}</div>`;
+      }
+      const tr = state.translations[it.id];
+      const ann = getAnnotationFor(state.file, it.id);
+      const noteVal = ann?.note || '';
+      const hasNote = Boolean(noteVal.trim());
+      const citesAttr = esc((it.citations || []).join(','));
+      const termHits = sentenceTermFindings(it);
+
+      return `
+        <div class="sent-row ${hasNote ? 'has-note' : ''}" data-sent-id="${esc(it.id)}" data-line="${it.line || ''}" data-cites="${citesAttr}" data-en="${esc(it.plainText)}">
+          <div class="sent-meta">
+            <span class="sent-id">${esc(it.id)}</span>
+            <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+              ${termHits.map(f => `<span class="pill err" title="${esc(f.message)}">术语冲突: ${esc(f.matched)} → ${esc(f.canonical)}</span>`).join('')}
+              ${tr ? `<span class="pill">${esc(formatProviderBadge(tr))}</span>` : ''}
+              <button class="btn btn-sm translate-one-btn" data-id="${esc(it.id)}" data-force="${tr ? '1' : '0'}">${tr ? '重译' : '译'}</button>
+              <button class="btn btn-sm note-toggle-btn" data-id="${esc(it.id)}">${hasNote ? '编辑批注' : '+ 批注'}</button>
+            </div>
+          </div>
+          <div class="sent-grid ${zhOnly ? 'zh-only' : ''}">
+            ${zhOnly ? '' : `<div class="en-col" data-selectable="1">${formatEnglishWithCitations(it.plainText, it.rawTex)}</div>`}
+            <div class="zh-col" data-zh-id="${esc(it.id)}">
+              ${tr ? esc(tr.translation) : '<span class="zh-empty">尚未翻译（点击右侧「译」或顶部「一键翻译全文」）</span>'}
+            </div>
+          </div>
+          <div class="note-box" data-id="${esc(it.id)}" style="display:${hasNote ? 'flex' : 'none'};">
+            <input type="text" class="note-input" data-id="${esc(it.id)}" data-line="${it.line || ''}" value="${esc(noteVal)}" placeholder="记录对 [${esc(it.id)}] 的修改意见（自动保存并联动右侧 AI 改稿对话台）..." />
+            <button class="btn btn-sm btn-danger note-clear-one-btn" data-id="${esc(it.id)}" title="删除此条批注">删除</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderRawView(root) {
+      const lines = String(state.doc?.rawTex || '').split(/\r?\n/);
+      root.innerHTML = `<div class="raw-tex">${lines.map((l, i) => `
+        <div class="raw-line">
+          <span class="raw-ln">${i + 1}</span>
+          <span class="raw-code" data-selectable="1">${esc(l)}</span>
+        </div>
+      `).join('')}</div>`;
+    }
+
+    async function loadDiff() {
+      const url = `/api/diff?file=${encodeURIComponent(state.file)}&from=${encodeURIComponent(state.diffFrom)}&to=${encodeURIComponent(state.diffTo)}`;
+      state.diffData = await apiGet(url);
+      if (state.tab === 'diff') renderMainView();
+    }
+
+    function renderDiffView(root) {
+      const commits = state.history?.commits || [];
+      const refOptions = [
+        { val: '__WORKTREE__', label: '当前工作区' },
+        { val: 'HEAD', label: 'HEAD (最新提交)' },
+        ...commits.map(c => ({ val: c.sha, label: `${c.shortSha} · ${c.subject.slice(0, 42)}` })),
+      ];
+      const fromOptions = [
+        { val: 'PARENT', label: '目标版本的上一版本 (PARENT)' },
+        ...refOptions,
+      ];
+
+      const d = state.diffData;
+      const chunks = d ? (state.diffMode === 'word' ? d.wordChunks : d.lineChunks) : [];
+      const diffHtml = d
+        ? (d.changed
+          ? chunks.map(c => {
+              if (c.type === 'add') return `<span class="diff-add">${esc(c.value)}</span>`;
+              if (c.type === 'del') return `<span class="diff-del">${esc(c.value)}</span>`;
+              return esc(c.value);
+            }).join('')
+          : '<span style="color:var(--text-muted);">这两个版本之间该文件无内容差异。</span>')
+        : '正在加载 Diff...';
+
+      root.innerHTML = `
+        <div class="diff-controls">
+          <label style="font-size:12px;">基准 (From):
+            <select id="diff-from-sel" class="ctrl">
+              ${fromOptions.map(o => `<option value="${esc(o.val)}" ${o.val === state.diffFrom ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+            </select>
+          </label>
+          <label style="font-size:12px;">目标 (To):
+            <select id="diff-to-sel" class="ctrl">
+              ${refOptions.map(o => `<option value="${esc(o.val)}" ${o.val === state.diffTo ? 'selected' : ''}>${esc(o.label)}</option>`).join('')}
+            </select>
+          </label>
+          <div class="segmented">
+            <button id="diff-word-btn" class="${state.diffMode === 'word' ? 'active' : ''}">词级高亮</button>
+            <button id="diff-line-btn" class="${state.diffMode === 'line' ? 'active' : ''}">行级 Diff</button>
+          </div>
+          ${d ? `<span class="pill ok">+${d.stats.addedLines} 行</span><span class="pill err">-${d.stats.removedLines} 行</span>` : ''}
+        </div>
+        <div class="diff-body">${diffHtml}</div>
+      `;
+
+      $('diff-from-sel').addEventListener('change', async e => { state.diffFrom = e.target.value; await loadDiff(); });
+      $('diff-to-sel').addEventListener('change', async e => { state.diffTo = e.target.value; await loadDiff(); });
+      $('diff-word-btn').addEventListener('click', () => { state.diffMode = 'word'; renderMainView(); });
+      $('diff-line-btn').addEventListener('click', () => { state.diffMode = 'line'; renderMainView(); });
+    }
+
+    function parseCsvList(raw) {
+      return String(raw || '')
+        .split(/[,，]/)
+        .map(s => s.trim())
+        .filter(Boolean);
+    }
+
+    function renderTerminologyView(root) {
+      const data = state.terminology;
+      if (!data) {
+        root.innerHTML = '<div class="block-card" style="padding:18px;color:var(--text-muted);">正在加载术语表与体检结果...</div>';
+        return;
+      }
+
+      const terms = data.terms || [];
+      const findings = data.findings || [];
+      const usage = data.usageByTermId || {};
+      const q = (state.termSearch || '').trim().toLowerCase();
+      const filtered = q
+        ? terms.filter(t =>
+            [t.id, t.zh, t.canonical, t.firstUse, ...(t.allowedVariants || []), ...(t.prohibited || []), ...(t.prohibitedCaseSensitive || []), t.notes]
+              .filter(Boolean)
+              .some(val => String(val).toLowerCase().includes(q)),
+          )
+        : terms;
+
+      const editingTerm = state.termEditId ? terms.find(t => t.id === state.termEditId) : null;
+
+      const findingsHtml = findings.length === 0
+        ? `<div class="block-card" style="padding:12px 14px;border-color:var(--success);background:var(--success-soft);color:var(--success);font-weight:600;">
+             全稿术语一致：已扫描 ${esc((data.scannedFiles || []).length)} 个 TeX 文件（共 ${terms.length} 条规则），0 处冲突。
+           </div>`
+        : `<div class="block-card" style="border-color:var(--danger);">
+             <div class="block-head" style="background:var(--danger-soft);">
+               <span class="block-title" style="color:var(--danger);">术语体检发现 ${findings.length} 处冲突</span>
+             </div>
+             <div>
+               ${findings.map(f => `
+                 <div class="sent-row">
+                   <div class="sent-meta">
+                     <span class="pill err">${esc(f.file)}:${f.line}:${f.column} · ${esc(f.code)}</span>
+                     <button class="btn btn-sm jump-conflict-btn" data-file="${esc(f.file)}">打开 ${esc(f.file)}</button>
+                   </div>
+                   <div style="font-size:13px;margin-bottom:4px;">${esc(f.message)}</div>
+                   <div style="font-family:var(--mono);font-size:11.5px;color:var(--text-muted);">${esc(f.excerpt)}</div>
+                 </div>
+               `).join('')}
+             </div>
+           </div>`;
+
+      const formHtml = state.termFormOpen
+        ? `<div class="block-card" style="padding:14px;">
+             <div style="font-size:13.5px;font-weight:700;">${editingTerm ? `编辑术语：${esc(editingTerm.id)}` : '新增锁定术语'}</div>
+             <div class="term-form-grid">
+               <div class="term-field">
+                 <label>术语 ID（英文/数字/下划线）</label>
+                 <input id="tf-id" value="${esc(editingTerm?.id || '')}" ${editingTerm ? 'disabled' : ''} placeholder="例如：proxy_3d" />
+               </div>
+               <div class="term-field">
+                 <label>中文规范译名（自动注入翻译引擎）</label>
+                 <input id="tf-zh" value="${esc(editingTerm?.zh || '')}" placeholder="例如：3D 代理" />
+               </div>
+               <div class="term-field">
+                 <label>唯一英文标准词</label>
+                 <input id="tf-canonical" value="${esc(editingTerm?.canonical || '')}" placeholder="例如：3D proxy" />
+               </div>
+               <div class="term-field">
+                 <label>首次出现展开（可选）</label>
+                 <input id="tf-first" value="${esc(editingTerm?.firstUse || '')}" placeholder="例如：hands-free video-passthrough headset" />
+               </div>
+               <div class="term-field">
+                 <label>允许变体（逗号分隔）</label>
+                 <input id="tf-allowed" value="${esc((editingTerm?.allowedVariants || []).join(', '))}" placeholder="例如：3D proxies, canonical proxy" />
+               </div>
+               <div class="term-field">
+                 <label>禁止变体（不区分大小写，逗号分隔）</label>
+                 <input id="tf-prohibited" value="${esc((editingTerm?.prohibited || []).join(', '))}" placeholder="例如：3D surrogate, virtual replica" />
+               </div>
+               <div class="term-field">
+                 <label>严格区分大小写禁用词（逗号分隔）</label>
+                 <input id="tf-prohibited-cs" value="${esc((editingTerm?.prohibitedCaseSensitive || []).join(', '))}" placeholder="例如：AR, RGBD" />
+               </div>
+               <div class="term-field">
+                 <label>禁止出现的章节文件（逗号分隔）</label>
+                 <input id="tf-forbidden-files" value="${esc((editingTerm?.forbiddenInFiles || []).join(', '))}" placeholder="例如：Text/01_introduction.tex" />
+               </div>
+             </div>
+             <div class="term-field" style="margin-top:10px;">
+               <label>写作说明 / 备注</label>
+               <input id="tf-notes" value="${esc(editingTerm?.notes || '')}" placeholder="说明适用语境与注意事项..." />
+             </div>
+             <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;">
+               <button id="tf-cancel-btn" class="btn">取消</button>
+               <button id="tf-save-btn" class="btn btn-primary">保存到 terminology.json 并体检</button>
+             </div>
+           </div>`
+        : '';
+
+      root.innerHTML = `
+        <div class="block-card" style="padding:12px 14px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;">
+          <div>
+            <div style="font-size:14px;font-weight:700;">论文术语单一权威词表（${esc(state.meta?.terminologyRelPath || 'terminology.json')}）</div>
+            <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">AI 改稿前必读、大模型翻译自动注入、每次改完自动体检。</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <input id="term-search" class="ctrl" style="min-width:200px;" value="${esc(state.termSearch)}" placeholder="搜索中英文术语 / 禁用词..." />
+            <button id="term-recheck-btn" class="btn">重新体检</button>
+            <button id="term-add-btn" class="btn btn-primary">+ 新增术语</button>
+          </div>
+        </div>
+        ${findingsHtml}
+        ${formHtml}
+        <div class="block-card">
+          <div class="block-head">
+            <span class="block-title">已锁定术语 (${filtered.length}/${terms.length})</span>
+            <span class="pill">SHA: ${esc((data.terminologySha256 || '').slice(0, 12) || '-')}</span>
+          </div>
+          <div style="overflow-x:auto;">
+            <table class="term-table">
+              <thead>
+                <tr>
+                  <th style="width:15%;">中文术语</th>
+                  <th style="width:27%;">英文标准词与允许变体</th>
+                  <th style="width:23%;">禁止混用 / 分章限制</th>
+                  <th style="width:9%;">出现次数</th>
+                  <th style="width:26%;">说明与操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered.map(t => {
+                  const u = usage[t.id] || {canonicalCount: 0, variantCount: 0, totalCount: 0};
+                  const banned = [
+                    ...(t.prohibited || []),
+                    ...(t.prohibitedCaseSensitive || []).map(x => `${x} [区分大小写]`),
+                  ];
+                  return `
+                    <tr>
+                      <td>
+                        <div style="font-weight:700;">${esc(t.zh)}</div>
+                        <div style="font-family:var(--mono);font-size:11px;color:var(--text-muted);">${esc(t.id)}</div>
+                      </td>
+                      <td>
+                        <div style="font-family:var(--mono);font-weight:600;color:var(--primary);">${esc(t.canonical)}</div>
+                        ${t.allowedVariants?.length ? `<div style="font-size:11.5px;color:var(--text-muted);margin-top:3px;">允许：${t.allowedVariants.map(v => `<code>${esc(v)}</code>`).join(' ')}</div>` : ''}
+                      </td>
+                      <td>
+                        ${banned.length ? `<div style="display:flex;gap:4px;flex-wrap:wrap;">${banned.map(b => `<span class="pill err">${esc(b)}</span>`).join('')}</div>` : '<span style="color:var(--text-muted);font-size:12px;">-</span>'}
+                        ${t.forbiddenInFiles?.length ? `<div style="font-size:11.5px;color:var(--warning);margin-top:4px;">禁用于：${esc(t.forbiddenInFiles.join(', '))}</div>` : ''}
+                      </td>
+                      <td>
+                        <span class="pill">${u.totalCount}</span>
+                      </td>
+                      <td>
+                        <div style="font-size:12px;color:var(--text-muted);margin-bottom:6px;">${esc(t.notes || '')}</div>
+                        <div style="display:flex;gap:6px;">
+                          <button class="btn btn-sm term-edit-btn" data-id="${esc(t.id)}">编辑</button>
+                          <button class="btn btn-sm btn-danger term-del-btn" data-id="${esc(t.id)}">删除</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      $('term-search').addEventListener('input', e => {
+        const pos = e.target.selectionStart;
+        state.termSearch = e.target.value;
+        renderTerminologyView(root);
+        const inp = $('term-search');
+        if (inp) {
+          inp.focus();
+          if (typeof pos === 'number') inp.setSelectionRange(pos, pos);
+        }
+      });
+      $('term-recheck-btn').addEventListener('click', async () => {
+        await loadTerminology();
+        await loadDocument();
+        showToast('术语全稿体检已完成');
+      });
+      $('term-add-btn').addEventListener('click', () => {
+        state.termEditId = null;
+        state.termFormOpen = true;
+        renderTerminologyView(root);
+      });
+      root.querySelectorAll('.jump-conflict-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          setTab('bilingual');
+          await switchFile(btn.dataset.file);
+        });
+      });
+      root.querySelectorAll('.term-edit-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.termEditId = btn.dataset.id;
+          state.termFormOpen = true;
+          renderTerminologyView(root);
+        });
+      });
+      root.querySelectorAll('.term-del-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const targetId = btn.dataset.id;
+          if (!window.confirm(`确定从 terminology.json 中删除术语 "${targetId}" 吗？`)) return;
+          try {
+            const res = await apiPost('/api/terminology', {action: 'delete', id: targetId});
+            state.terminology = res;
+            updateTermBadge();
+            await loadDocument();
+            renderTerminologyView(root);
+            showToast(`已删除术语 ${targetId}`);
+          } catch (err) {
+            showToast(`删除失败：${err.message}`);
+          }
+        });
+      });
+      if (state.termFormOpen) {
+        $('tf-cancel-btn').addEventListener('click', () => {
+          state.termFormOpen = false;
+          state.termEditId = null;
+          renderTerminologyView(root);
+        });
+        $('tf-save-btn').addEventListener('click', async () => {
+          const prevTerm = editingTerm || {};
+          const payload = {
+            ...prevTerm,
+            id: $('tf-id').value.trim(),
+            zh: $('tf-zh').value.trim(),
+            canonical: $('tf-canonical').value.trim(),
+            firstUse: $('tf-first').value.trim() || undefined,
+            allowedVariants: parseCsvList($('tf-allowed').value),
+            prohibited: parseCsvList($('tf-prohibited').value),
+            prohibitedCaseSensitive: parseCsvList($('tf-prohibited-cs').value),
+            forbiddenInFiles: parseCsvList($('tf-forbidden-files').value),
+            notes: $('tf-notes').value.trim() || undefined,
+          };
+          try {
+            const res = await apiPost('/api/terminology', {action: 'upsert', term: payload});
+            state.terminology = res;
+            state.termFormOpen = false;
+            state.termEditId = null;
+            updateTermBadge();
+            await loadDocument();
+            renderTerminologyView(root);
+            showToast(`术语已保存到 ${state.meta?.terminologyRelPath || 'terminology.json'}，翻译缓存已按新术语刷新`);
+          } catch (err) {
+            showToast(`保存失败：${err.message}`);
+          }
+        });
+      }
+    }
+
+    async function translateSingleItem(id, force = false) {
+      const row = document.querySelector(`.sent-row[data-sent-id="${CSS.escape(id)}"]`);
+      const text = row?.dataset.en;
+      if (!text) return;
+      const zhBox = document.querySelector(`[data-zh-id="${CSS.escape(id)}"]`);
+      if (zhBox) zhBox.innerHTML = '<span class="zh-empty">正在翻译...</span>';
+      try {
+        const res = await apiPost('/api/translate', {
+          text,
+          mode: 'sentence',
+          provider: state.provider,
+          model: state.model,
+          force,
+        });
+        state.translations[id] = res;
+        renderMainView();
+      } catch (err) {
+        if (zhBox) zhBox.innerHTML = `<span style="color:var(--danger);font-size:12px;">翻译失败：${esc(err.message)}</span>`;
+      }
+    }
+
+    function stopStreamTranslation() {
+      if (state.streamController) {
+        state.streamController.abort();
+        state.streamController = null;
+      }
+      $('translate-all-btn').style.display = 'inline-flex';
+      $('stop-translate-btn').style.display = 'none';
+    }
+
+    async function translateWholeDocument() {
+      if (!state.doc) return;
+      stopStreamTranslation();
+      const force = $('force-retranslate').checked;
+      const controller = new AbortController();
+      state.streamController = controller;
+      $('translate-all-btn').style.display = 'none';
+      $('stop-translate-btn').style.display = 'inline-flex';
+      $('translate-progress').textContent = '0/?';
+
+      try {
+        const resp = await fetch('/api/translate/stream', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            file: state.file,
+            ref: state.ref,
+            provider: state.provider,
+            model: state.model,
+            force,
+          }),
+        });
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        let errorCount = 0;
+        while (true) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop() || '';
+          for (const frame of frames) {
+            const evLine = frame.match(/^event:\s*(.+)$/m);
+            const dataLine = frame.match(/^data:\s*(.+)$/m);
+            if (!evLine || !dataLine) continue;
+            const event = evLine[1].trim();
+            const data = JSON.parse(dataLine[1]);
+            if (event === 'start') {
+              $('translate-progress').textContent = `0/${data.total}`;
+            } else if (event === 'item') {
+              state.translations[data.id] = data;
+              $('translate-progress').textContent = `${data.index + 1}/${data.total}`;
+              const zhBox = document.querySelector(`[data-zh-id="${CSS.escape(data.id)}"]`);
+              if (zhBox) zhBox.textContent = data.translation;
+            } else if (event === 'item_error') {
+              errorCount++;
+              $('translate-progress').textContent = `${data.index + 1}/${data.total}`;
+              const zhBox = document.querySelector(`[data-zh-id="${CSS.escape(data.id)}"]`);
+              if (zhBox) zhBox.innerHTML = `<span style="color:var(--danger);font-size:12px;">翻译失败：${esc(data.error || '未知错误')}</span>`;
+            } else if (event === 'done') {
+              renderMainView();
+              if (data.aborted) showToast('已停止翻译');
+              else if (errorCount > 0) showToast(`翻译完成，其中 ${errorCount} 句失败`, true);
+              else showToast('全文翻译完成');
+            }
+          }
+        }
+      } catch (err) {
+        if (err.name !== 'AbortError') {
+          showToast(`翻译中断：${err.message}`);
+        }
+      } finally {
+        stopStreamTranslation();
+      }
+    }
+
+    // Selection Translation (划词 / 划句翻译)
+    function hideSelectionPopover() {
+      $('sel-popover').classList.remove('open');
+    }
+
+    async function runSelectionTranslate(providerOverride = null) {
+      const { text, context, mode } = state.lastSelection;
+      if (!text) return;
+      const usedProvider = providerOverride || (state.provider === 'auto' ? 'google' : state.provider);
+      const engineLabel = usedProvider === 'antigravity'
+        ? 'Gemini Neon (Low)'
+        : usedProvider === 'ollama'
+          ? (state.model || 'Ollama')
+          : 'Google';
+      $('sel-mode-label').textContent = `${mode === 'word' ? '划词释义' : '划句翻译'} · ${engineLabel}`;
+      $('sel-quote').textContent = text;
+      $('sel-result').textContent = '正在翻译...';
+      try {
+        const res = await apiPost('/api/translate', {
+          text,
+          mode,
+          context,
+          provider: usedProvider,
+          model: usedProvider === 'antigravity' ? 'gemini-4-neon-low' : usedProvider === 'ollama' ? state.model : '',
+        });
+        $('sel-result').textContent = res.translation;
+      } catch (err) {
+        $('sel-result').textContent = `翻译失败：${err.message}`;
+      }
+    }
+
+    document.addEventListener('mouseup', e => {
+      if (e.target.closest('.popover') || e.target.closest('.modal') || e.target.closest('.revise-panel')) return;
+      const sel = window.getSelection();
+      const text = sel ? sel.toString().trim() : '';
+      if (!text || text.length < 2) return;
+
+      const anchorEl = sel.anchorNode?.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
+      const selectable = anchorEl?.closest?.('[data-selectable="1"]');
+      if (!selectable) return;
+
+      const sentRow = anchorEl.closest('.sent-row');
+      const sentId = sentRow?.dataset.sentId || '';
+      const context = sentRow?.dataset.en || '';
+      const wordCount = text.split(/\s+/).filter(Boolean).length;
+      const mode = wordCount <= 4 ? 'word' : 'selection';
+      state.lastSelection = { text, context, sentId, mode };
+
+      const range = sel.getRangeAt(0);
+      const rect = range.getBoundingClientRect();
+      const pop = $('sel-popover');
+      pop.classList.add('open');
+      const top = Math.min(window.innerHeight - 260, Math.max(12, rect.bottom + 8));
+      const left = Math.min(window.innerWidth - 410, Math.max(12, rect.left));
+      pop.style.top = `${top}px`;
+      pop.style.left = `${left}px`;
+      runSelectionTranslate();
+    });
+
+    function showCitationPopover(pill) {
+      const row = pill.closest('.sent-row');
+      const keys = (row?.dataset.cites || '').split(',').filter(Boolean);
+      const entries = state.doc?.bibEntries || {};
+      const matched = keys.map(k => entries[k]).filter(Boolean);
+
+      $('cite-key').textContent = matched.length ? matched.map(m => m.key).join(', ') : '参考文献';
+      $('cite-detail').innerHTML = matched.length
+        ? matched.map(m => `
+            <div style="margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--border);">
+              <div style="font-weight:700;">${esc(m.title)}</div>
+              <div style="color:var(--text-muted);font-size:12px;">${esc(m.author)}</div>
+              <div style="font-size:12px;margin-top:2px;">${esc(m.venue)} (${esc(m.year)}) · pp. ${esc(m.pages || '-')}</div>
+              ${m.doi ? `<div style="font-family:var(--mono);font-size:11px;color:var(--primary);">DOI: ${esc(m.doi)}</div>` : ''}
+            </div>
+          `).join('')
+        : '未在 references.bib 中匹配到详细信息。';
+
+      const rect = pill.getBoundingClientRect();
+      const pop = $('cite-popover');
+      pop.classList.add('open');
+      pop.style.top = `${Math.min(window.innerHeight - 240, rect.bottom + 6)}px`;
+      pop.style.left = `${Math.min(window.innerWidth - 380, Math.max(12, rect.left))}px`;
+    }
+
+    // -------------------- Persistent Annotations & AI Revision Console --------------------
+    const _noteTimers = new Map();
+
+    function getAnnotationFor(file, sentId) {
+      const id = `${file}::${sentId}`;
+      return (state.annotations || []).find(a => a.id === id) || null;
+    }
+
+    function applyAnnotationsPayload(payload) {
+      state.annotations = Array.isArray(payload?.items) ? payload.items : [];
+      state.annotationCounts = payload?.countsByFile || {};
+      const total = state.annotations.length;
+      $('notes-count').textContent = String(total);
+      const badge = $('console-notes-badge');
+      if (badge) badge.textContent = `${total} 批注`;
+      renderFileList();
+      renderAnnotationsList();
+      updateRevPayloadHint();
+    }
+
+    async function saveAnnotationNow({file, sentId, line = null, quote = '', note = ''}) {
+      const res = await apiPost('/api/annotations', {
+        action: 'upsert',
+        file,
+        sentId,
+        line,
+        quote,
+        note,
+      });
+      applyAnnotationsPayload(res);
+    }
+
+    function scheduleSaveAnnotation(entry) {
+      const key = `${entry.file}::${entry.sentId}`;
+      clearTimeout(_noteTimers.get(key));
+      const timer = setTimeout(() => {
+        _noteTimers.delete(key);
+        saveAnnotationNow(entry).catch(err => showToast(`批注保存失败：${err.message}`));
+      }, 280);
+      _noteTimers.set(key, timer);
+    }
+
+    function formatAnnotationsClipboardText() {
+      const macro = ($('rev-macro-input')?.value || '').trim();
+      const lines = [];
+      if (macro) {
+        lines.push(`【宏观修改意见】\n${macro}\n`);
+      }
+      if (state.annotations.length > 0) {
+        lines.push('【句级修改批注】');
+        for (const a of state.annotations) {
+          lines.push(`- [${a.file} :: ${a.sentId}] ${a.note}${a.quote ? ` (原句: "${a.quote}")` : ''}`);
+        }
+      }
+      return lines.join('\n');
+    }
+
+    function renderAnnotationsList() {
+      const box = $('rev-notes-list');
+      if (!box) return;
+      box.style.display = state.revNotesCollapsed ? 'none' : 'flex';
+      if (state.annotations.length === 0) {
+        box.innerHTML = `<div style="font-size:11.5px;color:var(--text-muted);padding:4px 2px;">暂无句级批注。在左侧任意句子点「+ 批注」即可精确定位单句修改（跨章节自动保存）。</div>`;
+        return;
+      }
+      box.innerHTML = state.annotations.map(a => {
+        const shortFile = a.file.replace(/^Text\//, '');
+        return `
+          <div class="revise-note-item" data-ann-id="${esc(a.id)}">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
+              <button class="btn btn-sm jump-ann-btn" data-file="${esc(a.file)}" data-sent="${esc(a.sentId)}" style="font-family:var(--mono);font-size:11px;padding:1px 6px;">
+                ${esc(shortFile)} :: ${esc(a.sentId)}
+              </button>
+              <button class="btn btn-sm btn-danger del-ann-btn" data-id="${esc(a.id)}" style="padding:1px 6px;">×</button>
+            </div>
+            ${a.quote ? `<div class="revise-note-quote" title="${esc(a.quote)}">${esc(a.quote)}</div>` : ''}
+            <div style="font-weight:600;color:var(--text);word-break:break-word;">${esc(a.note)}</div>
+          </div>
+        `;
+      }).join('');
+
+      box.querySelectorAll('.jump-ann-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const targetFile = btn.dataset.file;
+          const sentId = btn.dataset.sent;
+          if (state.tab !== 'bilingual' && state.tab !== 'zh') setTab('bilingual');
+          if (state.file !== targetFile || state.ref !== '__WORKTREE__') {
+            await switchFile(targetFile);
+          }
+          const row = document.querySelector(`.sent-row[data-sent-id="${CSS.escape(sentId)}"]`);
+          if (row) {
+            row.scrollIntoView({behavior: 'smooth', block: 'center'});
+            const inp = row.querySelector('.note-input');
+            if (inp) inp.focus();
+          }
+        });
+      });
+
+      box.querySelectorAll('.del-ann-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const res = await apiPost('/api/annotations', {action: 'delete', id: btn.dataset.id});
+          applyAnnotationsPayload(res);
+          renderMainView();
+        });
+      });
+    }
+
+    function updateRevPayloadHint() {
+      const hint = $('rev-payload-hint');
+      const sendBtn = $('rev-send-btn');
+      if (!hint || !sendBtn) return;
+      const hasMacro = Boolean(($('rev-macro-input')?.value || '').trim());
+      const noteCnt = state.annotations.length;
+      if (hasMacro && noteCnt > 0) {
+        hint.textContent = `将发送：宏观意见 + ${noteCnt} 条句级批注`;
+      } else if (hasMacro) {
+        hint.textContent = '将发送：宏观修改意见（无句级批注）';
+      } else if (noteCnt > 0) {
+        hint.textContent = `将发送：全部 ${noteCnt} 条句级批注（宏观意见可选）`;
+      } else {
+        hint.textContent = '请输入宏观意见，或添加句级批注';
+      }
+      sendBtn.disabled = state.revRunning || (!hasMacro && noteCnt === 0);
+    }
+
+    function renderRevModelSelectors() {
+      const famSel = $('rev-family-select');
+      const effSel = $('rev-effort-select');
+      const tierPill = $('rev-tier-pill');
+      const cat = state.revCatalog;
+      if (!cat || !cat.available || !Array.isArray(cat.families) || cat.families.length === 0) {
+        famSel.innerHTML = `<option value="">${esc(cat?.error || '未检测到可用模型')}</option>`;
+        effSel.innerHTML = '<option value="">-</option>';
+        if (tierPill) tierPill.style.display = 'none';
+        return;
+      }
+
+      if (cat.tier && tierPill) {
+        tierPill.textContent = cat.tier;
+        tierPill.style.display = 'inline-flex';
+      }
+
+      if (!cat.families.some(f => f.familyId === state.revFamilyId)) {
+        state.revFamilyId = cat.defaultFamilyId || cat.families[0].familyId;
+      }
+      famSel.innerHTML = cat.families.map(f => (
+        `<option value="${esc(f.familyId)}" ${f.familyId === state.revFamilyId ? 'selected' : ''}>${esc(f.familyName)}</option>`
+      )).join('');
+
+      const activeFam = cat.families.find(f => f.familyId === state.revFamilyId) || cat.families[0];
+      if (!activeFam.efforts.some(e => e.effort === state.revEffort)) {
+        state.revEffort = activeFam.defaultEffort || activeFam.efforts[0].effort;
+      }
+      effSel.innerHTML = activeFam.efforts.map(e => (
+        `<option value="${esc(e.effort)}" ${e.effort === state.revEffort ? 'selected' : ''}>${esc(e.label)}</option>`
+      )).join('');
+      effSel.disabled = activeFam.efforts.length <= 1;
+    }
+
+    async function loadRevisionCatalog(refresh = false) {
+      try {
+        if (refresh) showToast('正在刷新可用模型目录...');
+        const cat = await apiGet(`/api/revise/models?refresh=${refresh ? '1' : '0'}`);
+        state.revCatalog = cat;
+        renderRevModelSelectors();
+        if (refresh) showToast(`模型目录已刷新（共 ${cat.availableModels?.length || 0} 个模型档位）`);
+      } catch (err) {
+        state.revCatalog = {available: false, error: err.message};
+        renderRevModelSelectors();
+      }
+    }
+
+    async function loadRevisionHistory() {
+      try {
+        const res = await apiGet('/api/revise/history');
+        state.revTurns = Array.isArray(res.turns) ? res.turns : [];
+        renderRevisionFeed();
+      } catch {
+        // Non-blocking on init.
+      }
+    }
+
+    function renderMiniWordDiff(chunks = []) {
+      if (!Array.isArray(chunks) || !chunks.length) return '';
+      return chunks.map(c => {
+        if (c.type === 'add') return `<span class="diff-add">${esc(c.value)}</span>`;
+        if (c.type === 'del') return `<span class="diff-del">${esc(c.value)}</span>`;
+        return esc(c.value);
+      }).join('');
+    }
+
+    function renderRevisionFeed() {
+      const box = $('rev-chat-list');
+      if (!box) return;
+      const turns = state.revTurns || [];
+      let html = '';
+
+      if (turns.length === 0 && !state.revStreamState) {
+        html = `
+          <div class="block-card" style="padding:12px;font-size:12px;color:var(--text-muted);line-height:1.65;">
+            <div style="font-weight:700;color:var(--text);margin-bottom:4px;">句级批注 + 宏观意见联动改稿</div>
+            <div>1. <strong>句级批注的作用</strong>：在任意句子点「+ 批注」或划词点「+ 加入批注」，会把原句位置与你的意见跨章节自动保存，供模型精确定位局部句子修改。</div>
+            <div style="margin-top:4px;">2. <strong>宏观意见（可选）</strong>：在下方输入跨段落/全节风格或逻辑意见（例如“去掉所有 6DoF 等黑话”）；若只想按句级批注改稿，留空直接发送即可。</div>
+            <div style="margin-top:4px;">3. <strong>安全护栏</strong>：自动读取项目写作规范与 <code>${esc(state.meta?.terminologyRelPath || 'terminology.json')}</code>，写入前强制校验纯 ASCII 与 LaTeX 花括号配平，支持一键查看词级 Diff 与一键回退。</div>
+          </div>
+        `;
+      }
+
+      for (const t of turns) {
+        const annCnt = Array.isArray(t.annotationsUsed) ? t.annotationsUsed.length : 0;
+        const changesHtml = (t.changes || []).map(ch => {
+          const termErrCnt = (ch.terminologyFindings || []).length;
+          return `
+            <div class="revise-file-diff">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                <code style="font-weight:700;">${esc(ch.file)}</code>
+                <div style="display:flex;gap:4px;align-items:center;">
+                  <span class="pill ok">+${ch.addedLines}</span>
+                  <span class="pill err">-${ch.removedLines}</span>
+                  <span class="pill ${termErrCnt === 0 ? 'ok' : 'err'}">${termErrCnt === 0 ? '术语 0 冲突' : `术语 ${termErrCnt} 冲突`}</span>
+                  <button class="btn btn-sm rev-open-diff-btn" data-file="${esc(ch.file)}">主视图 Diff</button>
+                </div>
+              </div>
+              ${ch.wordChunks?.length ? `
+                <details style="margin-top:4px;">
+                  <summary style="cursor:pointer;color:var(--primary);font-weight:600;">展开本次词级修改对照</summary>
+                  <div class="revise-mini-diff">${renderMiniWordDiff(ch.wordChunks)}</div>
+                </details>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+
+        html += `
+          <div class="revise-turn ${t.undoneAt ? 'undone' : ''}">
+            <div class="revise-turn-user">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                <span class="pill info">${esc(t.modelName || t.modelId)}</span>
+                <span style="font-size:11px;color:var(--text-muted);">${esc(formatTime(t.createdAt))} · ${((t.durationMs || 0) / 1000).toFixed(1)}s</span>
+              </div>
+              <div style="font-weight:600;word-break:break-word;">${t.macroPrompt ? esc(t.macroPrompt) : '<span style="color:var(--text-muted);font-style:italic;">（未填宏观意见，按句级批注执行）</span>'}</div>
+              ${annCnt > 0 ? `
+                <details style="font-size:11.5px;color:var(--text-muted);">
+                  <summary style="cursor:pointer;">携带 ${annCnt} 条句级批注</summary>
+                  <div style="margin-top:3px;display:flex;flex-direction:column;gap:2px;">
+                    ${t.annotationsUsed.map(a => `<div><code>[${esc(a.file.replace(/^Text\//, ''))}::${esc(a.sentId)}]</code> ${esc(a.note)}</div>`).join('')}
+                  </div>
+                </details>
+              ` : ''}
+            </div>
+            <div class="revise-turn-ai">
+              <div style="white-space:pre-wrap;word-break:break-word;">${esc(t.summary || '')}</div>
+              ${changesHtml || '<div style="font-size:11.5px;color:var(--text-muted);">本次未修改磁盘上的论文文件。</div>'}
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:2px;">
+                <span style="font-size:11px;color:var(--text-muted);">
+                  ${t.undoneAt ? '已回退此次修改' : t.commit?.committed ? `已提交 ${esc(t.commit.shortSha)}` : (t.changes?.length ? '已写入工作区' : '')}
+                </span>
+                ${t.canUndo && !t.undoneAt ? `<button class="btn btn-sm btn-warning rev-undo-btn" data-turn-id="${esc(t.id)}">回退此次修改</button>` : ''}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      if (state.revStreamState) {
+        const st = state.revStreamState;
+        const previewClean = (st.rawText || '').replace(/<<<EDIT[\s\S]*$/i, '').replace(/<\/?summary>/gi, '').trim();
+        html += `
+          <div class="revise-turn" style="border-color:var(--primary);">
+            <div class="revise-turn-user">
+              <span class="pill warn">${esc(st.statusText || '正在推理...')}</span>
+              ${st.thoughtChars > 0 ? `<span style="font-size:11px;color:var(--text-muted);">深度思考已生成 ${st.thoughtChars} 字符...</span>` : ''}
+            </div>
+            <div class="revise-turn-ai">
+              <div style="white-space:pre-wrap;word-break:break-word;color:var(--text-muted);">${previewClean ? esc(previewClean) : '正在结合 AGENTS.md 写作规范、术语表与批注生成修改补丁...'}</div>
+            </div>
+          </div>
+        `;
+      }
+
+      box.innerHTML = html;
+      box.scrollTop = box.scrollHeight;
+
+      box.querySelectorAll('.rev-open-diff-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const targetFile = btn.dataset.file;
+          if (state.file !== targetFile) state.file = targetFile;
+          state.diffFrom = 'HEAD';
+          state.diffTo = '__WORKTREE__';
+          setTab('diff');
+          renderFileList();
+          await Promise.all([loadDocument(), loadDiff()]);
+        });
+      });
+
+      box.querySelectorAll('.rev-undo-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const turnId = btn.dataset.turnId;
+          btn.disabled = true;
+          try {
+            const res = await apiPost('/api/revise/undo', {
+              turnId,
+              restoreAnnotations: true,
+              autoCommit: $('rev-auto-commit').checked,
+            });
+            applyAnnotationsPayload(res.annotations);
+            await Promise.all([loadMeta(), loadDocument(), loadHistory(), loadTerminology(), loadRevisionHistory()]);
+            if (state.tab === 'diff') await loadDiff();
+            showToast(`已回退修改（恢复 ${res.restoredFiles.join(', ')} 及对应批注）`);
+          } catch (err) {
+            showToast(`回退失败：${err.message}`);
+            btn.disabled = false;
+          }
+        });
+      });
+    }
+
+    async function submitRevisionTurn() {
+      if (state.revRunning) return;
+      const macroPrompt = ($('rev-macro-input')?.value || '').trim();
+      if (!macroPrompt && state.annotations.length === 0) {
+        showToast('请先输入宏观意见或添加至少一条句级批注');
+        return;
+      }
+      if (state.ref !== '__WORKTREE__') {
+        state.ref = '__WORKTREE__';
+        await loadDocument();
+      }
+
+      const controller = new AbortController();
+      state.revController = controller;
+      state.revRunning = true;
+      state.revStreamState = {statusText: '正在准备上下文与校验模型...', thoughtChars: 0, rawText: ''};
+      $('rev-stop-btn').style.display = 'inline-flex';
+      updateRevPayloadHint();
+      renderRevisionFeed();
+
+      try {
+        const resp = await fetch('/api/revise/stream', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          signal: controller.signal,
+          body: JSON.stringify({
+            macroPrompt,
+            scope: $('rev-scope-select').value,
+            activeFile: state.file,
+            familyId: state.revFamilyId,
+            reasoningEffort: state.revEffort,
+            autoCommit: $('rev-auto-commit').checked,
+            clearAppliedAnnotations: $('rev-clear-notes').checked,
+          }),
+        });
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let completedPayload = null;
+
+        while (true) {
+          const {value, done} = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, {stream: true});
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop() || '';
+          for (const frame of frames) {
+            const evLine = frame.match(/^event:\s*(.+)$/m);
+            const dataLine = frame.match(/^data:\s*(.+)$/m);
+            if (!evLine || !dataLine) continue;
+            const event = evLine[1].trim();
+            const data = JSON.parse(dataLine[1]);
+            if (event === 'stage' && state.revStreamState) {
+              state.revStreamState.statusText = data.message || data.stage;
+              renderRevisionFeed();
+            } else if (event === 'thought' && state.revStreamState) {
+              state.revStreamState.thoughtChars = data.chars || 0;
+              renderRevisionFeed();
+            } else if (event === 'chunk' && state.revStreamState) {
+              state.revStreamState.rawText += data.text || '';
+              renderRevisionFeed();
+            } else if (event === 'error') {
+              throw new Error(data.error || '改稿执行失败');
+            } else if (event === 'done') {
+              completedPayload = data;
+            }
+          }
+        }
+
+        state.revStreamState = null;
+        if (completedPayload) {
+          $('rev-macro-input').value = '';
+          if (completedPayload.annotations) {
+            applyAnnotationsPayload(completedPayload.annotations);
+          }
+          await Promise.all([loadMeta(), loadDocument(), loadHistory(), loadTerminology(), loadRevisionHistory()]);
+          if (state.tab === 'diff') await loadDiff();
+          const chCnt = completedPayload.turn?.changes?.length || 0;
+          showToast(chCnt > 0 ? `改稿完成，已更新 ${chCnt} 个论文文件` : 'AI 回复已生成（未修改文件）');
+        }
+      } catch (err) {
+        state.revStreamState = null;
+        renderRevisionFeed();
+        if (err.name === 'AbortError') showToast('已停止本次改稿');
+        else showToast(`改稿失败：${err.message}`);
+      } finally {
+        state.revRunning = false;
+        state.revController = null;
+        state.revStreamState = null;
+        $('rev-stop-btn').style.display = 'none';
+        updateRevPayloadHint();
+        renderRevisionFeed();
+      }
+    }
+
+    // Restore Modal
+    function openRestoreModal(sha, subject) {
+      state.pendingRestoreSha = sha;
+      $('restore-file-name').textContent = state.file;
+      $('restore-summary').innerHTML = `目标提交：<code>${esc(sha.slice(0, 8))}</code><br/>提交说明：${esc(subject)}`;
+      $('restore-modal').classList.add('open');
+    }
+
+    async function confirmRestore() {
+      const sha = state.pendingRestoreSha;
+      if (!sha) return;
+      const scope = document.querySelector('input[name="restore-scope"]:checked').value;
+      const autoSnapshot = $('restore-autosnap').checked;
+      $('restore-confirm-btn').disabled = true;
+      try {
+        const res = await apiPost('/api/restore', { sha, scope, file: state.file, autoSnapshot });
+        $('restore-modal').classList.remove('open');
+        state.ref = '__WORKTREE__';
+        await Promise.all([loadMeta(), loadDocument(), loadHistory()]);
+        showToast(`已恢复到 ${res.shortSha} 并创建可逆提交`);
+      } catch (err) {
+        showToast(`恢复失败：${err.message}`);
+      } finally {
+        $('restore-confirm-btn').disabled = false;
+      }
+    }
+
+    // Commit Modal
+    function openCommitModal() {
+      const dirty = state.meta?.workingStatus?.dirtyFiles || [];
+      $('commit-files-box').innerHTML = dirty.length
+        ? `将仅暂存并提交 <code>${esc(state.meta?.paperDir || '.')}</code> 下以下文件（不影响其他目录）：<br/>` +
+          dirty.map(d => `<code>${esc(d.code)} ${esc(d.file)}</code>`).join('<br/>')
+        : '当前没有未提交的论文修改。';
+      $('commit-modal').classList.add('open');
+    }
+
+    async function confirmCommit() {
+      const message = $('commit-message-input').value.trim();
+      $('commit-confirm-btn').disabled = true;
+      try {
+        const res = await apiPost('/api/commit', { message });
+        $('commit-modal').classList.remove('open');
+        await Promise.all([loadMeta(), loadHistory()]);
+        showToast(res.committed ? `已提交 ${res.shortSha}` : res.reason);
+      } catch (err) {
+        showToast(`提交失败：${err.message}`);
+      } finally {
+        $('commit-confirm-btn').disabled = false;
+      }
+    }
+
+    // Overleaf Sync
+    const SYNC_STATE_MAP = {
+      synced: { text: '已同步', cls: 'pill ok' },
+      ahead: { text: '本地有新改动待推送', cls: 'pill info' },
+      behind: { text: 'Overleaf 远端有更新', cls: 'pill warn' },
+      diverged: { text: '双方均有改动（需合并）', cls: 'pill err' },
+    };
+
+    async function refreshOverleafStatus(fetchRemote = true) {
+      const s = await apiGet(`/api/overleaf/status?fetch=${fetchRemote ? '1' : '0'}`);
+      const badge = $('overleaf-badge');
+      const mapped = SYNC_STATE_MAP[s.syncState] || { text: s.error || '未知', cls: 'pill warn' };
+      badge.textContent = mapped.text;
+      badge.className = mapped.cls;
+
+      const box = $('overleaf-status-box');
+      const cbox = $('overleaf-conflict-box');
+      if (box) {
+        if (!s.configured || s.error) {
+          box.innerHTML = `<span style="color:var(--danger);">${esc(s.error || 'Overleaf 未配置')}</span>`;
+        } else {
+          const diffHtml = s.diffFiles?.length
+            ? s.diffFiles.map(d => `<code>${esc(d.status)} ${esc(d.file)}</code>`).join(' · ')
+            : '本地与 Overleaf 内容完全一致';
+          const logHtml = (s.remoteLog || []).slice(0, 3)
+            .map(l => `<div><code>${esc(l.shortSha)}</code> ${esc(formatTime(l.date))} — ${esc(l.subject)}</div>`).join('');
+          box.innerHTML = `
+            <div><strong>当前状态：</strong> <span class="${mapped.cls}">${esc(mapped.text)}</span></div>
+            <div style="margin-top:4px;">Overleaf 远端 <code>main</code>：<code>${esc(s.remoteShortSha)}</code>${s.baseShortSha ? ` · 上次共同基线：<code>${esc(s.baseShortSha)}</code>` : ''}</div>
+            ${s.workingDirtyCount > 0 ? `<div style="margin-top:4px;color:var(--warning);">提示：本地 <code>${esc(state.meta?.paperDir || '.')}</code> 有 ${s.workingDirtyCount} 项未提交改动，推送/同步前会自动先提交。</div>` : ''}
+            <div style="margin-top:6px;"><strong>文件差异：</strong> ${diffHtml}</div>
+            <div style="margin-top:6px;font-size:11.5px;color:var(--text-muted);"><strong>Overleaf 最近提交：</strong>${logHtml}</div>
+          `;
+        }
+        if (s.potentialConflicts?.length) {
+          cbox.style.display = 'block';
+          cbox.innerHTML = `
+            <div><strong>检测到三方合并冲突文件：</strong> <code>${esc(s.potentialConflicts.join(', '))}</code></div>
+            <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+              <button class="btn btn-sm btn-primary" id="resolve-local-btn">冲突文件以本地为准并同步</button>
+              <button class="btn btn-sm btn-danger" id="resolve-remote-btn">冲突文件以 Overleaf 为准并同步</button>
+            </div>
+          `;
+          $('resolve-local-btn').addEventListener('click', () => runOverleafSync('sync', 'local'));
+          $('resolve-remote-btn').addEventListener('click', () => runOverleafSync('sync', 'remote'));
+        } else {
+          cbox.style.display = 'none';
+        }
+      }
+      return s;
+    }
+
+    async function runOverleafSync(mode, conflictResolution = 'ask') {
+      const btns = ['overleaf-pull-btn', 'overleaf-push-btn', 'overleaf-sync-btn'];
+      btns.forEach(id => { $(id).disabled = true; });
+      try {
+        const res = await apiPost('/api/overleaf/sync', { mode, conflictResolution, commitPending: true });
+        if (res.status === 'conflict') {
+          showToast('存在冲突，请在弹窗中选择本地或远端版本解决');
+          await refreshOverleafStatus(false);
+          return;
+        }
+        showToast(res.status === 'already_synced' ? '已是最新同步状态' : `同步成功 (Overleaf ${res.remoteShortSha})`);
+        await Promise.all([loadMeta(), loadDocument(), loadHistory(), refreshOverleafStatus(false)]);
+      } catch (err) {
+        showToast(`Overleaf 同步失败：${err.message}`);
+      } finally {
+        btns.forEach(id => { $(id).disabled = false; });
+      }
+    }
+
+    // Wire Global Toolbar Controls
+    document.querySelectorAll('#view-tabs button').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        setTab(btn.dataset.tab);
+        if (btn.dataset.tab === 'diff') await loadDiff();
+        if (btn.dataset.tab === 'terminology') await loadTerminology();
+      });
+    });
+    $('provider-select').addEventListener('change', async e => {
+      state.provider = e.target.value;
+      state.model = '';
+      try { localStorage.setItem('paper-workbench-provider', state.provider); } catch {}
+      await loadDocument();
+    });
+    $('translate-all-btn').addEventListener('click', translateWholeDocument);
+    $('stop-translate-btn').addEventListener('click', stopStreamTranslation);
+    $('recompile-pdf-btn').addEventListener('click', () => recompileFullPdf({switchToTab: true}));
+    $('back-worktree-btn').addEventListener('click', async () => {
+      state.ref = '__WORKTREE__';
+      await loadDocument();
+      renderHistory();
+    });
+    $('history-scope-all').addEventListener('change', async e => {
+      state.historyScopeAll = e.target.checked;
+      await loadHistory();
+    });
+    $('theme-btn').addEventListener('click', () => {
+      const dark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('paper-workbench-theme', dark ? 'dark' : 'light');
+    });
+    if (localStorage.getItem('paper-workbench-theme') === 'dark') {
+      document.documentElement.classList.add('dark');
+    }
+
+    $('sel-close-btn').addEventListener('click', hideSelectionPopover);
+    $('sel-switch-neon').addEventListener('click', () => runSelectionTranslate('antigravity'));
+    $('sel-switch-google').addEventListener('click', () => runSelectionTranslate('google'));
+    $('sel-switch-ollama').addEventListener('click', () => runSelectionTranslate('ollama'));
+    $('sel-copy-btn').addEventListener('click', async () => {
+      await navigator.clipboard.writeText($('sel-result').textContent);
+      showToast('已复制译文');
+    });
+    $('sel-note-btn').addEventListener('click', async () => {
+      const sentId = state.lastSelection.sentId || '选段';
+      const existing = getAnnotationFor(state.file, sentId);
+      const cur = existing?.note ? `${existing.note}; ` : '';
+      const nextNote = `${cur}"${state.lastSelection.text}" -> `;
+      const row = document.querySelector(`.sent-row[data-sent-id="${CSS.escape(sentId)}"]`);
+      const line = Number(row?.dataset.line || 0) || null;
+      await saveAnnotationNow({
+        file: state.file,
+        sentId,
+        line,
+        quote: state.lastSelection.context || state.lastSelection.text,
+        note: nextNote,
+      });
+      $('revise-panel').classList.add('open');
+      renderMainView();
+      hideSelectionPopover();
+      const inp = document.querySelector(`.note-input[data-id="${CSS.escape(sentId)}"]`);
+      if (inp) {
+        inp.focus();
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+      }
+      showToast(`已将选中片段加入 [${sentId}] 批注`);
+    });
+    $('cite-close-btn').addEventListener('click', () => $('cite-popover').classList.remove('open'));
+    $('asset-modal-close').addEventListener('click', closeAssetLightbox);
+    $('asset-modal').addEventListener('click', e => {
+      if (e.target === $('asset-modal')) closeAssetLightbox();
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && $('asset-modal').classList.contains('open')) closeAssetLightbox();
+    });
+
+    $('restore-cancel-btn').addEventListener('click', () => $('restore-modal').classList.remove('open'));
+    $('restore-confirm-btn').addEventListener('click', confirmRestore);
+    $('commit-btn').addEventListener('click', openCommitModal);
+    $('commit-cancel-btn').addEventListener('click', () => $('commit-modal').classList.remove('open'));
+    $('commit-confirm-btn').addEventListener('click', confirmCommit);
+
+    $('overleaf-btn').addEventListener('click', async () => {
+      $('overleaf-modal').classList.add('open');
+      await refreshOverleafStatus(true);
+    });
+    $('overleaf-close-btn').addEventListener('click', () => $('overleaf-modal').classList.remove('open'));
+    $('overleaf-refresh-btn').addEventListener('click', () => refreshOverleafStatus(true));
+    $('overleaf-pull-btn').addEventListener('click', () => runOverleafSync('pull'));
+    $('overleaf-push-btn').addEventListener('click', () => runOverleafSync('push'));
+    $('overleaf-sync-btn').addEventListener('click', () => runOverleafSync('sync'));
+
+    $('toggle-console-btn').addEventListener('click', () => {
+      $('revise-panel').classList.toggle('open');
+    });
+    $('rev-close-btn').addEventListener('click', () => {
+      $('revise-panel').classList.remove('open');
+    });
+    $('rev-notes-toggle').addEventListener('click', () => {
+      state.revNotesCollapsed = !state.revNotesCollapsed;
+      renderAnnotationsList();
+    });
+    $('copy-notes-btn').addEventListener('click', async () => {
+      const val = formatAnnotationsClipboardText();
+      if (!val.trim()) { showToast('当前暂无批注或宏观意见'); return; }
+      await navigator.clipboard.writeText(val);
+      showToast('已复制意见与批注清单');
+    });
+    $('clear-notes-btn').addEventListener('click', async () => {
+      if (state.annotations.length === 0) return;
+      if (!window.confirm(`确定清空全部 ${state.annotations.length} 条待处理批注吗？`)) return;
+      const res = await apiPost('/api/annotations', {action: 'clear'});
+      applyAnnotationsPayload(res);
+      renderMainView();
+      showToast('已清空待处理批注');
+    });
+    $('rev-refresh-models-btn').addEventListener('click', () => loadRevisionCatalog(true));
+    $('rev-family-select').addEventListener('change', e => {
+      state.revFamilyId = e.target.value;
+      try { localStorage.setItem('paper-workbench-rev-family', state.revFamilyId); } catch {}
+      renderRevModelSelectors();
+      try { localStorage.setItem('paper-workbench-rev-effort', state.revEffort); } catch {}
+    });
+    $('rev-effort-select').addEventListener('change', e => {
+      state.revEffort = e.target.value;
+      try { localStorage.setItem('paper-workbench-rev-effort', state.revEffort); } catch {}
+    });
+    $('rev-macro-input').addEventListener('input', updateRevPayloadHint);
+    $('rev-macro-input').addEventListener('keydown', e => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        submitRevisionTurn();
+      }
+    });
+    $('rev-send-btn').addEventListener('click', submitRevisionTurn);
+    $('rev-stop-btn').addEventListener('click', () => {
+      if (state.revController) state.revController.abort();
+    });
+    $('rev-clear-history-btn').addEventListener('click', async () => {
+      if (!state.revTurns.length) return;
+      if (!window.confirm('确定清空历史改稿对话记录吗？（已写入文件的改动不受影响）')) return;
+      await apiPost('/api/revise/history/clear', {});
+      state.revTurns = [];
+      renderRevisionFeed();
+      showToast('已清空对话记录');
+    });
+
+    // ==================== Settings Center (Projects / Overleaf & GitHub Git / LLM & OAuth) ====================
+    let oauthPollTimer = null;
+
+    function stopOAuthPolling() {
+      if (oauthPollTimer) {
+        clearInterval(oauthPollTimer);
+        oauthPollTimer = null;
+      }
+    }
+
+    function switchSettingsTab(tab) {
+      document.querySelectorAll('#settings-tabs button').forEach(b => {
+        b.classList.toggle('active', b.dataset.stab === tab);
+      });
+      $('settings-tab-projects').style.display = tab === 'projects' ? 'flex' : 'none';
+      $('settings-tab-git').style.display = tab === 'git' ? 'flex' : 'none';
+      $('settings-tab-llm').style.display = tab === 'llm' ? 'flex' : 'none';
+    }
+
+    async function reloadFullWorkspace() {
+      state.ref = '__WORKTREE__';
+      state.pdfUrl = '';
+      await loadMeta();
+      await Promise.all([loadDocument(), loadHistory(), loadTerminology(), loadRevisionHistory()]);
+      loadRevisionCatalog(true).catch(() => {});
+      refreshOverleafStatus(false).catch(() => {});
+    }
+
+    async function loadSettingsModalData() {
+      const data = await apiGet('/api/settings');
+      const s = data.settings;
+      const ac = data.activeConfig;
+
+      // 1. Projects list
+      const listEl = $('settings-project-list');
+      listEl.innerHTML = (s.projects || []).map(p => {
+        const isActive = p.id === s.activeProjectId;
+        return `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 8px;border-radius:6px;border:1px solid ${isActive ? 'var(--primary)' : 'var(--border)'};background:${isActive ? 'var(--primary-soft)' : 'var(--surface)'};">
+            <div style="min-width:0;">
+              <div style="font-weight:700;">${esc(p.name)} ${isActive ? '<span class="pill ok">当前</span>' : ''}</div>
+              <div style="font-size:11px;color:var(--text-muted);word-break:break-all;">${esc(p.repoRoot)} · paperDir: <code>${esc(p.paperDir || '.')}</code></div>
+            </div>
+            <div style="display:flex;gap:6px;flex-shrink:0;">
+              ${isActive ? '' : `<button class="btn btn-sm btn-primary" data-proj-select="${esc(p.id)}">切换</button>`}
+              ${s.projects.length > 1 ? `<button class="btn btn-sm" data-proj-del="${esc(p.id)}">移除</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('') || '<div style="color:var(--text-muted);">暂无已保存项目</div>';
+
+      listEl.querySelectorAll('[data-proj-select]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try {
+            await apiPost('/api/projects/select', {projectId: btn.dataset.projSelect});
+            await reloadFullWorkspace();
+            await loadSettingsModalData();
+            showToast('已切换论文项目');
+          } catch (err) { showToast(`切换失败：${err.message}`); }
+        });
+      });
+      listEl.querySelectorAll('[data-proj-del]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try {
+            await apiPost('/api/projects/delete', {projectId: btn.dataset.projDel});
+            await reloadFullWorkspace();
+            await loadSettingsModalData();
+            showToast('已移除项目记录');
+          } catch (err) { showToast(`移除失败：${err.message}`); }
+        });
+      });
+
+      // 2. Git & Remotes
+      const gitBanner = $('git-repo-banner');
+      if (!data.git?.isGitRepo) {
+        gitBanner.innerHTML = `当前项目尚未初始化 Git 仓库。 <button id="git-init-btn" class="btn btn-sm btn-primary" style="margin-left:8px;">一键初始化 Git</button>`;
+        $('git-init-btn').addEventListener('click', async () => {
+          try {
+            await apiPost('/api/git/init', {});
+            await loadSettingsModalData();
+            await reloadFullWorkspace();
+            showToast('已初始化 Git 仓库');
+          } catch (err) { showToast(`初始化失败：${err.message}`); }
+        });
+      } else {
+        const remotesSummary = (data.git.remotes || []).map(r => `<code>${esc(r.name)}</code>: ${esc(r.fetchUrl)}`).join(' · ') || '暂无 remote';
+        gitBanner.innerHTML = `Git 已就绪 · 当前分支：<code>${esc(data.git.branch || 'HEAD')}</code><div style="margin-top:4px;color:var(--text-muted);">${remotesSummary}</div>`;
+      }
+
+      const olRemote = (data.git?.remotes || []).find(r => r.name === (ac.overleafRemote || 'overleaf'));
+      const ghRemote = (data.git?.remotes || []).find(r => r.name === (ac.githubRemote || 'origin'));
+      $('ol-remote-name').value = ac.overleafRemote || 'overleaf';
+      $('ol-remote-url').value = olRemote?.fetchUrl || '';
+      $('ol-remote-branch').value = ac.overleafBranch || 'main';
+      $('gh-remote-name').value = ac.githubRemote || 'origin';
+      $('gh-remote-url').value = ghRemote?.fetchUrl || '';
+      $('gh-remote-branch').value = ac.githubBranch || data.git?.branch || 'main';
+
+      // 3. LLM & OAuth
+      $('llm-backend-select').value = s.llm.activeBackend || 'auto';
+      $('llm-agy-bin').value = s.llm.agy?.binPath || '';
+      $('llm-openai-url').value = s.llm.openai?.baseUrl || '';
+      $('llm-openai-model').value = s.llm.openai?.model || '';
+      $('llm-openai-authtype').value = s.llm.openai?.authType || 'api_key';
+      $('llm-openai-key').value = '';
+      $('llm-openai-key-status').textContent = s.llm.openai?.hasApiKey
+        ? `当前已配置 API Key（来源：${s.llm.openai.apiKeySource}，${s.llm.openai.apiKeyMasked}）`
+        : '当前未配置 API Key（也可通过环境变量 OPENAI_API_KEY / PAPER_WORKBENCH_API_KEY 提供）';
+
+      $('oauth-provider-name').value = s.llm.oauth?.providerName || '';
+      $('oauth-client-id').value = s.llm.oauth?.clientId || '';
+      $('oauth-device-url').value = s.llm.oauth?.deviceAuthUrl || '';
+      $('oauth-token-url').value = s.llm.oauth?.tokenUrl || '';
+      $('oauth-scope').value = s.llm.oauth?.scope || '';
+      $('oauth-manual-token').value = '';
+      const oauthConnected = Boolean(s.llm.oauth?.connected);
+      $('oauth-status-pill').textContent = oauthConnected ? `已连接 (${s.llm.oauth.tokenMasked})` : '未连接';
+      $('oauth-status-pill').className = oauthConnected ? 'pill ok' : 'pill';
+      $('oauth-logout-btn').style.display = oauthConnected ? 'inline-flex' : 'none';
+
+      $('llm-ollama-url').value = s.llm.ollama?.url || '';
+      $('llm-ollama-model').value = s.llm.ollama?.model || '';
+      $('llm-google-proxy').value = s.llm.google?.proxyUrl || '';
+    }
+
+    $('project-select').addEventListener('change', async e => {
+      const id = e.target.value;
+      if (!id) return;
+      try {
+        await apiPost('/api/projects/select', {projectId: id});
+        await reloadFullWorkspace();
+        showToast('已切换论文项目');
+      } catch (err) {
+        showToast(`切换失败：${err.message}`);
+      }
+    });
+
+    $('settings-btn').addEventListener('click', async () => {
+      $('settings-modal').classList.add('open');
+      try { await loadSettingsModalData(); } catch (err) { showToast(err.message); }
+    });
+    $('settings-close-btn').addEventListener('click', () => {
+      stopOAuthPolling();
+      $('settings-modal').classList.remove('open');
+    });
+    document.querySelectorAll('#settings-tabs button').forEach(btn => {
+      btn.addEventListener('click', () => switchSettingsTab(btn.dataset.stab));
+    });
+
+    $('proj-save-btn').addEventListener('click', async () => {
+      try {
+        await apiPost('/api/projects', {
+          name: $('proj-name-input').value.trim(),
+          repoRoot: $('proj-root-input').value.trim(),
+          paperDir: $('proj-paperdir-input').value.trim(),
+          mainTex: $('proj-maintex-input').value.trim() || 'main.tex',
+          terminologyFile: $('proj-term-input').value.trim(),
+          rulesFile: $('proj-rules-input').value.trim(),
+          activate: true,
+        });
+        $('proj-name-input').value = '';
+        $('proj-root-input').value = '';
+        await reloadFullWorkspace();
+        await loadSettingsModalData();
+        showToast('项目已保存并切换');
+      } catch (err) { showToast(`保存项目失败：${err.message}`); }
+    });
+
+    $('ol-remote-save-btn').addEventListener('click', async () => {
+      try {
+        const res = await apiPost('/api/git/remote', {
+          name: $('ol-remote-name').value.trim() || 'overleaf',
+          url: $('ol-remote-url').value.trim(),
+        });
+        $('ol-remote-msg').textContent = `已保存 remote "${res.name}" -> ${res.url}`;
+        await loadSettingsModalData();
+        refreshOverleafStatus(false).catch(() => {});
+      } catch (err) { $('ol-remote-msg').textContent = `保存失败：${err.message}`; }
+    });
+    $('ol-remote-test-btn').addEventListener('click', async () => {
+      $('ol-remote-msg').textContent = '正在测试 Overleaf 连通性...';
+      try {
+        const res = await apiPost('/api/git/remote/test', {
+          name: $('ol-remote-name').value.trim() || 'overleaf',
+          branch: $('ol-remote-branch').value.trim() || 'main',
+        });
+        $('ol-remote-msg').textContent = res.ok
+          ? `连接成功（${res.heads.length} 个分支可读）`
+          : `连接失败：${res.error}`;
+      } catch (err) { $('ol-remote-msg').textContent = `测试异常：${err.message}`; }
+    });
+
+    $('gh-remote-save-btn').addEventListener('click', async () => {
+      try {
+        const res = await apiPost('/api/git/remote', {
+          name: $('gh-remote-name').value.trim() || 'origin',
+          url: $('gh-remote-url').value.trim(),
+        });
+        $('gh-status-box').textContent = `已保存 remote "${res.name}" -> ${res.url}`;
+        await loadSettingsModalData();
+      } catch (err) { $('gh-status-box').textContent = `保存失败：${err.message}`; }
+    });
+    $('gh-remote-test-btn').addEventListener('click', async () => {
+      $('gh-status-box').textContent = '正在测试 GitHub 连通性...';
+      try {
+        const res = await apiPost('/api/git/remote/test', {
+          name: $('gh-remote-name').value.trim() || 'origin',
+          branch: $('gh-remote-branch').value.trim(),
+        });
+        $('gh-status-box').textContent = res.ok
+          ? `GitHub 连接成功（${res.heads.length} 个远端分支）`
+          : `连接失败：${res.error}`;
+      } catch (err) { $('gh-status-box').textContent = `测试异常：${err.message}`; }
+    });
+    $('gh-status-refresh-btn').addEventListener('click', async () => {
+      $('gh-status-box').textContent = '正在检查 GitHub 同步状态...';
+      try {
+        const s = await apiGet('/api/github/status?fetch=1');
+        $('gh-status-box').textContent = s.configured
+          ? `分支 ${s.branch} · 状态: ${s.syncState} · 本地 ${s.localShortSha || '-'} / 远端 ${s.remoteShortSha || '-'} (领先 ${s.ahead}, 落后 ${s.behind})${s.fetchError ? ' · ' + s.fetchError : ''}`
+          : (s.error || 'GitHub remote 未配置');
+      } catch (err) { $('gh-status-box').textContent = `检查失败：${err.message}`; }
+    });
+    $('gh-push-btn').addEventListener('click', async () => {
+      $('gh-status-box').textContent = '正在推送到 GitHub...';
+      try {
+        const res = await apiPost('/api/github/push', {
+          remote: $('gh-remote-name').value.trim() || 'origin',
+          branch: $('gh-remote-branch').value.trim(),
+        });
+        $('gh-status-box').textContent = res.verified
+          ? `已安全推送并核验：${res.remote}/${res.branch} @ ${res.remoteHead.slice(0, 8)}`
+          : `已推送到 ${res.remote}/${res.branch}`;
+        showToast('已推送到 GitHub');
+      } catch (err) { $('gh-status-box').textContent = `推送失败：${err.message}`; }
+    });
+
+    $('llm-save-btn').addEventListener('click', async () => {
+      try {
+        const manualOAuth = $('oauth-manual-token').value.trim();
+        await apiPost('/api/settings/llm', {
+          activeBackend: $('llm-backend-select').value,
+          agy: {binPath: $('llm-agy-bin').value.trim()},
+          openai: {
+            baseUrl: $('llm-openai-url').value.trim(),
+            model: $('llm-openai-model').value.trim(),
+            authType: $('llm-openai-authtype').value,
+            apiKey: $('llm-openai-key').value.trim(),
+          },
+          oauth: {
+            providerName: $('oauth-provider-name').value.trim(),
+            clientId: $('oauth-client-id').value.trim(),
+            deviceAuthUrl: $('oauth-device-url').value.trim(),
+            tokenUrl: $('oauth-token-url').value.trim(),
+            scope: $('oauth-scope').value.trim(),
+            ...(manualOAuth ? {accessToken: manualOAuth} : {}),
+          },
+          ollama: {
+            url: $('llm-ollama-url').value.trim(),
+            model: $('llm-ollama-model').value.trim(),
+          },
+          google: {
+            proxyUrl: $('llm-google-proxy').value.trim(),
+          },
+        });
+        await loadMeta();
+        await loadSettingsModalData();
+        loadRevisionCatalog(true).catch(() => {});
+        showToast('大模型与 OAuth 配置已保存');
+      } catch (err) { showToast(`保存失败：${err.message}`); }
+    });
+
+    $('llm-openai-test-btn').addEventListener('click', async () => {
+      showToast('正在测试 OpenAI / OAuth 连通性...');
+      try {
+        const res = await apiPost('/api/settings/llm/test', {
+          backend: 'openai',
+          baseUrl: $('llm-openai-url').value.trim(),
+          apiKey: $('llm-openai-key').value.trim(),
+        });
+        showToast(res.connected ? `连接成功（可用模型 ${res.modelCount} 个）` : `连接失败：${res.error}`);
+      } catch (err) { showToast(`测试失败：${err.message}`); }
+    });
+
+    $('oauth-start-btn').addEventListener('click', async () => {
+      stopOAuthPolling();
+      const box = $('oauth-device-box');
+      box.style.display = 'block';
+      box.textContent = '正在向 OAuth 提供方申请设备码...';
+      try {
+        const flow = await apiPost('/api/settings/oauth/device/start', {
+          providerName: $('oauth-provider-name').value.trim(),
+          clientId: $('oauth-client-id').value.trim(),
+          deviceAuthUrl: $('oauth-device-url').value.trim(),
+          tokenUrl: $('oauth-token-url').value.trim(),
+          scope: $('oauth-scope').value.trim(),
+        });
+        const verifyUrl = flow.verificationUriComplete || flow.verificationUri;
+        box.innerHTML = `请在浏览器打开 <a href="${esc(verifyUrl)}" target="_blank" rel="noopener">${esc(verifyUrl)}</a> 并输入授权码：<strong style="font-family:var(--mono);font-size:14px;margin-left:4px;">${esc(flow.userCode)}</strong><div style="margin-top:4px;color:var(--text-muted);">正在自动轮询授权结果...</div>`;
+        const intervalMs = Math.max(3, Number(flow.interval) || 5) * 1000;
+        oauthPollTimer = setInterval(async () => {
+          try {
+            const poll = await apiPost('/api/settings/oauth/device/poll', {
+              deviceCode: flow.deviceCode,
+              clientId: $('oauth-client-id').value.trim(),
+              tokenUrl: $('oauth-token-url').value.trim(),
+            });
+            if (poll.status === 'authorized') {
+              stopOAuthPolling();
+              box.innerHTML = '✅ OAuth 授权成功，已自动切换为 OAuth Bearer 认证！';
+              await loadMeta();
+              await loadSettingsModalData();
+              loadRevisionCatalog(true).catch(() => {});
+            }
+          } catch (err) {
+            stopOAuthPolling();
+            box.textContent = `OAuth 轮询失败：${err.message}`;
+          }
+        }, intervalMs);
+      } catch (err) {
+        box.textContent = `发起 OAuth 失败：${err.message}`;
+      }
+    });
+
+    $('oauth-logout-btn').addEventListener('click', async () => {
+      stopOAuthPolling();
+      await apiPost('/api/settings/oauth/logout', {});
+      $('oauth-device-box').style.display = 'none';
+      await loadMeta();
+      await loadSettingsModalData();
+      showToast('已断开 OAuth Token');
+    });
+
+    (async function init() {
+      await loadMeta();
+      await Promise.all([loadDocument(), loadHistory(), loadTerminology(), loadRevisionHistory()]);
+      loadRevisionCatalog(false).catch(() => {});
+      refreshOverleafStatus(false).catch(() => {});
+    })();
+  </script>
+</body>
+</html>

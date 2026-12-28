@@ -1,0 +1,15 @@
+.paper-workbench/
+.cache/
+node_modules/
+*.log
+.DS_Store
+Thumbs.db
+live.*.tex
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.out
+*.synctex.gz
+*.toc

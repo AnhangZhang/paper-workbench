@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "description": "Sample canonical bilingual terminology glossary for Paper Workbench.",
+  "scanTargets": [
+    "main.tex",
+    "Text/*.tex"
+  ],
+  "terms": [
+    {
+      "id": "paper_workbench",
+      "category": "system",
+      "zh": "论文工作台",
+      "canonical": "paper workbench",
+      "allowedVariants": [
+        "Paper Workbench"
+      ],
+      "prohibited": [
+        "manuscript workbench"
+      ],
+      "prohibitedCaseSensitive": [],
+      "forbiddenInFiles": [],
+      "caseSensitive": false,
+      "notes": "Use 'paper workbench' consistently across sections."
+    },
+    {
+      "id": "version_control",
+      "category": "workflow",
+      "zh": "版本控制",
+      "canonical": "version control",
+      "allowedVariants": [],
+      "prohibited": [
+        "source versioning"
+      ],
+      "prohibitedCaseSensitive": [],
+      "forbiddenInFiles": [],
+      "caseSensitive": false
+    }
+  ]
+}
