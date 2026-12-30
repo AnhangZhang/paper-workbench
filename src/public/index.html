@@ -237,6 +237,59 @@
       border-color: rgba(37, 99, 235, 0.25);
       font-weight: 600;
     }
+    .file-item.is-locked {
+      border-color: rgba(217, 119, 6, 0.35);
+      background: rgba(217, 119, 6, 0.06);
+    }
+    .file-item.active.is-locked {
+      background: var(--primary-soft);
+      border-color: rgba(217, 119, 6, 0.55);
+    }
+    .file-lock-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 5px;
+      padding: 1px 4px;
+      font-size: 12px;
+      line-height: 1.2;
+      cursor: pointer;
+      opacity: 0.45;
+      transition: opacity 0.12s, background 0.12s;
+      flex-shrink: 0;
+    }
+    .file-item:hover .file-lock-btn,
+    .file-lock-btn.locked {
+      opacity: 1;
+    }
+    .file-lock-btn.locked {
+      background: var(--warning-soft);
+      border-color: rgba(217, 119, 6, 0.4);
+    }
+    .file-lock-btn:hover {
+      background: var(--surface-muted);
+    }
+    .btn-lock.is-locked {
+      background: var(--warning-soft);
+      color: var(--warning);
+      border-color: rgba(217, 119, 6, 0.5);
+      font-weight: 700;
+    }
+    .rev-lock-banner {
+      display: none;
+      padding: 7px 10px;
+      border-radius: 7px;
+      border: 1px solid rgba(217, 119, 6, 0.45);
+      background: var(--warning-soft);
+      color: var(--warning);
+      font-size: 11.5px;
+      line-height: 1.45;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .rev-lock-banner.show {
+      display: flex;
+    }
     .file-name {
       font-family: var(--mono);
       font-size: 12px;
@@ -880,17 +933,153 @@
     }
     .revise-mini-diff {
       margin-top: 6px;
-      max-height: 165px;
+      max-height: 220px;
       overflow-y: auto;
-      padding: 6px 8px;
+      padding: 7px 9px;
       border-radius: 5px;
       background: var(--surface);
       border: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .rev-edit-card {
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 7px 9px;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 11.5px;
+    }
+    .rev-edit-card.is-undone {
+      opacity: 0.56;
+      border-style: dashed;
+    }
+    .rev-edit-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .rev-edit-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
+    }
+    .rev-edit-badge.ann {
+      background: var(--primary-soft);
+      color: var(--primary);
+      border: 1px solid var(--primary);
+    }
+    .rev-edit-badge.macro {
+      background: var(--warning-soft);
+      color: var(--warning);
+      border: 1px solid var(--warning);
+    }
+    .rev-edit-note {
+      font-size: 11px;
+      color: var(--text-muted);
+      background: var(--surface);
+      border-left: 2px solid var(--border);
+      padding: 3px 7px;
+      border-radius: 0 4px 4px 0;
+      word-break: break-word;
+    }
+    .rev-split-diff {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 5px;
+      margin-top: 2px;
+    }
+    .rev-split-box {
+      padding: 6px 8px;
+      border-radius: 5px;
       font-family: var(--mono);
       font-size: 11px;
       line-height: 1.55;
       white-space: pre-wrap;
       word-break: break-word;
+    }
+    .rev-split-box.before {
+      background: var(--diff-del-bg);
+      color: var(--diff-del-fg);
+      border: 1px solid rgba(220, 38, 38, 0.25);
+    }
+    .rev-split-box.after {
+      background: var(--diff-add-bg);
+      color: var(--diff-add-fg);
+      border: 1px solid rgba(22, 163, 74, 0.25);
+    }
+    .rev-split-label {
+      font-family: var(--sans);
+      font-size: 10.5px;
+      font-weight: 700;
+      margin-bottom: 2px;
+      opacity: 0.85;
+    }
+    .diff-hunk-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .diff-hunk-card {
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: var(--surface);
+      overflow: hidden;
+    }
+    .diff-hunk-card.is-undone {
+      opacity: 0.58;
+      border-style: dashed;
+    }
+    .diff-hunk-head {
+      padding: 8px 12px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .diff-hunk-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      padding: 10px 12px;
+    }
+    @media (max-width: 980px) {
+      .diff-hunk-grid { grid-template-columns: 1fr; }
+    }
+    .diff-skip-banner {
+      text-align: center;
+      font-size: 11.5px;
+      color: var(--text-muted);
+      padding: 5px 10px;
+      margin: 6px 0;
+      border-radius: 6px;
+      background: var(--bg);
+      border: 1px dashed var(--border);
+    }
+    .sent-row.recently-revised {
+      border-left: 3px solid var(--success);
+      background: rgba(22, 163, 74, 0.05);
+    }
+    @keyframes jumpFlashAnim {
+      0% { box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.55); background: rgba(22, 163, 74, 0.16); }
+      100% { box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+    }
+    .sent-row.jump-flash {
+      animation: jumpFlashAnim 1.8s ease-out;
     }
     .revise-composer {
       padding: 10px 12px;
@@ -929,6 +1118,7 @@
       <h1>Paper Workbench</h1>
       <select id="project-select" class="ctrl" title="切换当前论文项目" style="max-width:190px;font-weight:600;"></select>
       <span id="active-file-pill" class="pill info">main.tex</span>
+      <button id="toggle-lock-btn" class="btn btn-sm btn-lock" title="锁定/解锁当前章节：锁定后 AI 改稿、撤销与恢复均无法修改该文件">🔓 未锁定</button>
       <span id="active-ref-pill" class="pill">当前工作区</span>
       <button id="back-worktree-btn" class="btn btn-sm btn-warning" style="display:none;">回到当前工作区</button>
     </div>
@@ -1060,6 +1250,10 @@
       <div id="rev-chat-list" class="revise-chat-feed"></div>
 
       <div class="revise-composer">
+        <div id="rev-lock-banner" class="rev-lock-banner">
+          <span>🔒 当前章节已锁定，AI 改稿无法修改此文件。</span>
+          <button id="rev-unlock-active-btn" class="btn btn-sm" style="flex-shrink:0;">解锁</button>
+        </div>
         <textarea id="rev-macro-input" rows="3" placeholder="输入宏观修改意见（可选，如：把所有 6DoF 改直白、精简冗余过渡句）。若上方已有句级批注，此处留空也可直接发送按批注修改..."></textarea>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
           <span id="rev-payload-hint" style="font-size:11.5px;color:var(--text-muted);">等待输入意见或添加批注</span>
@@ -1343,9 +1537,13 @@
       diffFrom: 'PARENT',
       diffTo: '__WORKTREE__',
       diffMode: 'word',
+      diffOnlyChanged: true,
+      revDiffStyle: 'inline',
+      activeReviewTurnId: null,
       translations: {},
       annotations: [],
       annotationCounts: {},
+      lockedFiles: [],
       revCatalog: null,
       revFamilyId: (() => { try { return localStorage.getItem('paper-workbench-rev-family') || ''; } catch { return ''; } })(),
       revEffort: (() => { try { return localStorage.getItem('paper-workbench-rev-effort') || ''; } catch { return ''; } })(),
@@ -1488,8 +1686,12 @@
       if (meta.annotations) {
         applyAnnotationsPayload(meta.annotations);
       }
+      if (Array.isArray(meta.lockedFiles)) {
+        state.lockedFiles = meta.lockedFiles;
+      }
 
       renderFileList();
+      updateLockUi();
       renderAssetList();
       if (meta.pdfStatus) {
         state.pdfStatus = meta.pdfStatus;
@@ -1656,19 +1858,67 @@
       });
     }
 
+    function isFileLocked(rel) {
+      return Array.isArray(state.lockedFiles) && state.lockedFiles.includes(rel);
+    }
+
+    function updateLockUi() {
+      const locked = isFileLocked(state.file);
+      const btn = $('toggle-lock-btn');
+      if (btn) {
+        btn.classList.toggle('is-locked', locked);
+        btn.textContent = locked ? '🔒 已锁定' : '🔓 未锁定';
+        btn.title = locked
+          ? '当前章节已锁定（AI 改稿与恢复均已拦截），点击解锁'
+          : '点击锁定当前章节，防止 AI 误改';
+      }
+      const banner = $('rev-lock-banner');
+      if (banner) {
+        banner.classList.toggle('show', locked);
+      }
+    }
+
+    async function toggleFileLock(filePath) {
+      const target = filePath || state.file;
+      try {
+        const res = await apiPost('/api/locks', {action: 'toggle', file: target});
+        state.lockedFiles = res.lockedFiles || [];
+        renderFileList();
+        updateLockUi();
+        showToast(res.locked ? `🔒 已锁定 ${res.file}（AI 禁止修改）` : `🔓 已解锁 ${res.file}`);
+      } catch (err) {
+        showToast(`切换锁定状态失败：${err.message || err}`);
+      }
+    }
+
     function renderFileList() {
       const box = $('file-list');
       const files = state.meta?.files || [];
       box.innerHTML = files.map(f => {
         const active = f.file === state.file ? 'active' : '';
+        const locked = isFileLocked(f.file);
         const noteCnt = state.annotationCounts?.[f.file] || 0;
         const noteBadge = noteCnt > 0 ? `<span class="pill warn" title="该文件有 ${noteCnt} 条待处理批注">${noteCnt} 批注</span>` : '';
         const badge = f.dirty ? '<span class="pill info">未提交</span>' : '';
-        return `<button class="file-item ${active}" data-file="${esc(f.file)}">
+        const lockBtn = `<span class="file-lock-btn ${locked ? 'locked' : ''}" role="button" tabindex="0" data-lock-file="${esc(f.file)}" title="${locked ? '已锁定（点击解锁）' : '点击锁定此章节'}">${locked ? '🔒' : '🔓'}</span>`;
+        return `<button class="file-item ${active} ${locked ? 'is-locked' : ''}" data-file="${esc(f.file)}">
           <span class="file-name">${esc(f.file)}</span>
-          <span style="display:inline-flex;gap:4px;flex-shrink:0;">${noteBadge}${badge}</span>
+          <span style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0;">${noteBadge}${badge}${lockBtn}</span>
         </button>`;
       }).join('');
+      box.querySelectorAll('.file-lock-btn').forEach(el => {
+        el.addEventListener('click', e => {
+          e.stopPropagation();
+          toggleFileLock(el.dataset.lockFile);
+        });
+        el.addEventListener('keydown', e => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            e.stopPropagation();
+            toggleFileLock(el.dataset.lockFile);
+          }
+        });
+      });
       box.querySelectorAll('.file-item').forEach(btn => {
         btn.addEventListener('click', () => switchFile(btn.dataset.file));
       });
@@ -1785,6 +2035,7 @@
       state.file = newFile;
       state.ref = '__WORKTREE__';
       renderFileList();
+      updateLockUi();
       await Promise.all([loadDocument(), loadHistory()]);
       if (state.tab === 'diff') await loadDiff();
     }
@@ -1986,6 +2237,27 @@
       });
     }
 
+    function getRecentEditForSentence(file, it) {
+      const latestTurn = [...(state.revTurns || [])].reverse().find(t => !t.undoneAt && Array.isArray(t.editItems) && t.editItems.some(e => !e.undoneAt));
+      if (!latestTurn) return null;
+      const activeEdits = latestTurn.editItems.filter(e => !e.undoneAt && e.file === file);
+      if (!activeEdits.length) return null;
+      const bySent = activeEdits.find(e => e.sentId && e.sentId === it.id);
+      if (bySent) return {turn: latestTurn, edit: bySent};
+      const raw = String(it.rawTex || '').trim();
+      const plain = String(it.plainText || '').trim();
+      if (raw.length >= 16) {
+        const hit = activeEdits.find(e => String(e.replace || '').includes(raw) || raw.includes(String(e.replace || '').trim()));
+        if (hit) return {turn: latestTurn, edit: hit};
+      }
+      if (plain.length >= 20) {
+        const snippet = plain.slice(0, 36);
+        const hit = activeEdits.find(e => String(e.replace || '').includes(snippet));
+        if (hit) return {turn: latestTurn, edit: hit};
+      }
+      return null;
+    }
+
     function renderSentenceRow(it, zhOnly) {
       if (it.isTodo) {
         return `<div class="sent-row" style="background:var(--warning-soft);font-family:var(--mono);font-size:12px;">${esc(it.plainText)}</div>`;
@@ -1996,12 +2268,14 @@
       const hasNote = Boolean(noteVal.trim());
       const citesAttr = esc((it.citations || []).join(','));
       const termHits = sentenceTermFindings(it);
+      const recentEdit = getRecentEditForSentence(state.file, it);
 
       return `
-        <div class="sent-row ${hasNote ? 'has-note' : ''}" data-sent-id="${esc(it.id)}" data-line="${it.line || ''}" data-cites="${citesAttr}" data-en="${esc(it.plainText)}">
+        <div class="sent-row ${hasNote ? 'has-note' : ''} ${recentEdit ? 'recently-revised' : ''}" data-sent-id="${esc(it.id)}" data-line="${it.line || ''}" data-cites="${citesAttr}" data-en="${esc(it.plainText)}">
           <div class="sent-meta">
             <span class="sent-id">${esc(it.id)}</span>
             <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+              ${recentEdit ? `<span class="pill ok" title="最近一次 AI 改稿修改了此句（${esc(recentEdit.edit.targetLabel)}）">AI 刚改</span>` : ''}
               ${termHits.map(f => `<span class="pill err" title="${esc(f.message)}">术语冲突: ${esc(f.matched)} → ${esc(f.canonical)}</span>`).join('')}
               ${tr ? `<span class="pill">${esc(formatProviderBadge(tr))}</span>` : ''}
               <button class="btn btn-sm translate-one-btn" data-id="${esc(it.id)}" data-force="${tr ? '1' : '0'}">${tr ? '重译' : '译'}</button>
@@ -2038,7 +2312,201 @@
       if (state.tab === 'diff') renderMainView();
     }
 
+    function renderFilteredChunksHtml(chunks, onlyChanged) {
+      if (!Array.isArray(chunks) || !chunks.length) return '';
+      if (!onlyChanged) {
+        return chunks.map(c => {
+          if (c.type === 'add') return `<span class="diff-add">${esc(c.value)}</span>`;
+          if (c.type === 'del') return `<span class="diff-del">${esc(c.value)}</span>`;
+          return esc(c.value);
+        }).join('');
+      }
+      const paragraphs = [[]];
+      for (const c of chunks) {
+        const parts = String(c.value || '').split(/(\n\s*\n)/);
+        for (const p of parts) {
+          if (!p) continue;
+          if (/^\n\s*\n$/.test(p)) {
+            paragraphs.push([]);
+          } else {
+            paragraphs[paragraphs.length - 1].push({type: c.type, value: p});
+          }
+        }
+      }
+      const out = [];
+      let skipped = 0;
+      const flushSkipped = () => {
+        if (skipped > 0) {
+          out.push(`<div class="diff-skip-banner">··· 已折叠 ${skipped} 段未改动原文 ···</div>`);
+          skipped = 0;
+        }
+      };
+      for (const para of paragraphs) {
+        if (!para.length) continue;
+        const hasChange = para.some(c => c.type === 'add' || c.type === 'del');
+        if (!hasChange) {
+          skipped++;
+          continue;
+        }
+        flushSkipped();
+        const body = para.map(c => {
+          if (c.type === 'add') return `<span class="diff-add">${esc(c.value)}</span>`;
+          if (c.type === 'del') return `<span class="diff-del">${esc(c.value)}</span>`;
+          return esc(c.value);
+        }).join('');
+        out.push(`<div style="padding:8px 10px;border:1px solid var(--border);border-radius:7px;background:var(--surface);margin-bottom:8px;">${body}</div>`);
+      }
+      flushSkipped();
+      return out.join('') || '<span style="color:var(--text-muted);">这两个版本之间该文件无内容差异。</span>';
+    }
+
+    async function jumpToEditInReader(file, sentId, replaceText) {
+      if (state.file !== file) {
+        state.file = file;
+        renderFileList();
+        updateLockUi();
+        await loadDocument();
+      }
+      setTab('bilingual');
+      await new Promise(r => requestAnimationFrame(r));
+      const root = $('main-content');
+      if (!root) return;
+      let targetRow = sentId ? root.querySelector(`.sent-row[data-sent-id="${CSS.escape(sentId)}"]`) : null;
+      if (!targetRow && replaceText) {
+        const cleanNeedle = String(replaceText)
+          .replace(/\\[a-zA-Z]+\*?\{([^}]*)\}/g, '$1')
+          .replace(/\\[a-zA-Z]+\*?/g, '')
+          .replace(/[{}~]/g, '')
+          .trim()
+          .slice(0, 32)
+          .toLowerCase();
+        if (cleanNeedle.length >= 8) {
+          targetRow = [...root.querySelectorAll('.sent-row')].find(row =>
+            String(row.dataset.en || '').toLowerCase().includes(cleanNeedle),
+          ) || null;
+        }
+      }
+      if (targetRow) {
+        targetRow.scrollIntoView({behavior: 'smooth', block: 'center'});
+        targetRow.classList.remove('jump-flash');
+        void targetRow.offsetWidth;
+        targetRow.classList.add('jump-flash');
+      } else {
+        showToast(`已打开 ${file}（未精确匹配单句，请直接查看高亮区域）`);
+      }
+    }
+
+    async function performGranularUndo(turnId, payload, successLabel) {
+      const res = await apiPost('/api/revise/undo', {
+        turnId,
+        restoreAnnotations: true,
+        autoCommit: $('rev-auto-commit')?.checked || false,
+        ...payload,
+      });
+      if (res.annotations) applyAnnotationsPayload(res.annotations);
+      await Promise.all([loadMeta(), loadDocument(), loadHistory(), loadTerminology(), loadRevisionHistory()]);
+      if (state.tab === 'diff') await loadDiff();
+      renderMainView();
+      showToast(successLabel || `已撤销修改（恢复 ${res.restoredFiles.join(', ')}）`);
+      return res;
+    }
+
     function renderDiffView(root) {
+      const reviewTurn = state.activeReviewTurnId
+        ? (state.revTurns || []).find(t => t.id === state.activeReviewTurnId)
+        : null;
+
+      if (reviewTurn && Array.isArray(reviewTurn.editItems) && reviewTurn.editItems.length > 0) {
+        const items = reviewTurn.editItems;
+        const activeMacroCnt = items.filter(it => !it.undoneAt && it.targetKind === 'macro').length;
+        const activeAnnCnt = items.filter(it => !it.undoneAt && it.targetKind === 'annotation').length;
+
+        root.innerHTML = `
+          <div class="diff-controls">
+            <button id="diff-back-git-btn" class="btn btn-sm">← 返回 Git 版本 Diff</button>
+            <span class="pill info">单轮改稿大屏对照 · ${esc(reviewTurn.modelName || reviewTurn.modelId)}</span>
+            <span style="font-size:12px;color:var(--text-muted);">${items.length} 处改动（批注 ${activeAnnCnt} / 宏观 ${activeMacroCnt}）</span>
+            <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;">
+              ${activeMacroCnt > 0 && activeAnnCnt > 0 ? `<button id="diff-undo-macro-btn" class="btn btn-sm btn-warning">仅撤销宏观改动 (${activeMacroCnt})</button>` : ''}
+              ${reviewTurn.canUndo && !reviewTurn.undoneAt ? `<button id="diff-undo-turn-btn" class="btn btn-sm btn-danger">整轮回退</button>` : ''}
+            </div>
+          </div>
+          <div class="diff-hunk-list">
+            ${items.map((it, idx) => `
+              <div class="diff-hunk-card ${it.undoneAt ? 'is-undone' : ''}">
+                <div class="diff-hunk-head">
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                    <span class="rev-edit-badge ${it.targetKind === 'annotation' ? 'ann' : 'macro'}">#${idx + 1} ${esc(it.targetLabel)}</span>
+                    <code style="font-size:11.5px;">${esc(it.file)}</code>
+                    ${it.reason ? `<span style="font-size:12px;color:var(--text-muted);">· ${esc(it.reason)}</span>` : ''}
+                    ${it.undoneAt ? '<span class="pill warn">已撤销</span>' : ''}
+                  </div>
+                  <div style="display:flex;gap:6px;align-items:center;">
+                    <button class="btn btn-sm diff-jump-btn" data-file="${esc(it.file)}" data-sent-id="${esc(it.sentId || '')}" data-idx="${idx}">定位正文</button>
+                    ${!it.undoneAt && !reviewTurn.undoneAt ? `<button class="btn btn-sm btn-warning diff-undo-one-btn" data-edit-id="${esc(it.id)}" data-label="${esc(it.targetLabel)}">撤销此项</button>` : ''}
+                  </div>
+                </div>
+                ${it.sourceNote ? `<div class="rev-edit-note" style="margin:8px 12px 0;">原批注/意见：${esc(it.sourceNote)}</div>` : ''}
+                <div style="padding:8px 12px 2px;">
+                  <div class="revise-mini-diff" style="max-height:none;margin-top:0;">${renderMiniWordDiff(it.wordChunks)}</div>
+                </div>
+                <div class="diff-hunk-grid">
+                  <div class="rev-split-box before">
+                    <div class="rev-split-label">改前原文</div>
+                    ${esc(it.search)}
+                  </div>
+                  <div class="rev-split-box after">
+                    <div class="rev-split-label">改后新文</div>
+                    ${esc(it.replace)}
+                  </div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+
+        $('diff-back-git-btn')?.addEventListener('click', () => {
+          state.activeReviewTurnId = null;
+          renderMainView();
+        });
+        $('diff-undo-macro-btn')?.addEventListener('click', async e => {
+          e.target.disabled = true;
+          try {
+            await performGranularUndo(reviewTurn.id, {targetKind: 'macro'}, '已仅撤销本轮宏观修改（单句批注修改已保留）');
+          } catch (err) {
+            showToast(`撤销失败：${err.message}`);
+            e.target.disabled = false;
+          }
+        });
+        $('diff-undo-turn-btn')?.addEventListener('click', async e => {
+          e.target.disabled = true;
+          try {
+            await performGranularUndo(reviewTurn.id, {}, '已整轮回退该次改稿并恢复对应批注');
+          } catch (err) {
+            showToast(`回退失败：${err.message}`);
+            e.target.disabled = false;
+          }
+        });
+        root.querySelectorAll('.diff-jump-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const it = items[Number(btn.dataset.idx)];
+            jumpToEditInReader(btn.dataset.file, btn.dataset.sentId, it?.replace || '');
+          });
+        });
+        root.querySelectorAll('.diff-undo-one-btn').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            btn.disabled = true;
+            try {
+              await performGranularUndo(reviewTurn.id, {editIds: [btn.dataset.editId]}, `已单独撤销「${btn.dataset.label}」`);
+            } catch (err) {
+              showToast(`撤销失败：${err.message}`);
+              btn.disabled = false;
+            }
+          });
+        });
+        return;
+      }
+
       const commits = state.history?.commits || [];
       const refOptions = [
         { val: '__WORKTREE__', label: '当前工作区' },
@@ -2054,11 +2522,7 @@
       const chunks = d ? (state.diffMode === 'word' ? d.wordChunks : d.lineChunks) : [];
       const diffHtml = d
         ? (d.changed
-          ? chunks.map(c => {
-              if (c.type === 'add') return `<span class="diff-add">${esc(c.value)}</span>`;
-              if (c.type === 'del') return `<span class="diff-del">${esc(c.value)}</span>`;
-              return esc(c.value);
-            }).join('')
+          ? renderFilteredChunksHtml(chunks, state.diffOnlyChanged)
           : '<span style="color:var(--text-muted);">这两个版本之间该文件无内容差异。</span>')
         : '正在加载 Diff...';
 
@@ -2078,6 +2542,9 @@
             <button id="diff-word-btn" class="${state.diffMode === 'word' ? 'active' : ''}">词级高亮</button>
             <button id="diff-line-btn" class="${state.diffMode === 'line' ? 'active' : ''}">行级 Diff</button>
           </div>
+          <label style="display:inline-flex;align-items:center;gap:4px;font-size:12px;cursor:pointer;">
+            <input type="checkbox" id="diff-only-changed-chk" ${state.diffOnlyChanged ? 'checked' : ''} /> 仅看改动段落
+          </label>
           ${d ? `<span class="pill ok">+${d.stats.addedLines} 行</span><span class="pill err">-${d.stats.removedLines} 行</span>` : ''}
         </div>
         <div class="diff-body">${diffHtml}</div>
@@ -2087,6 +2554,7 @@
       $('diff-to-sel').addEventListener('change', async e => { state.diffTo = e.target.value; await loadDiff(); });
       $('diff-word-btn').addEventListener('click', () => { state.diffMode = 'word'; renderMainView(); });
       $('diff-line-btn').addEventListener('click', () => { state.diffMode = 'line'; renderMainView(); });
+      $('diff-only-changed-chk').addEventListener('change', e => { state.diffOnlyChanged = e.target.checked; renderMainView(); });
     }
 
     function parseCsvList(raw) {
@@ -2735,28 +3203,74 @@
 
       for (const t of turns) {
         const annCnt = Array.isArray(t.annotationsUsed) ? t.annotationsUsed.length : 0;
-        const changesHtml = (t.changes || []).map(ch => {
-          const termErrCnt = (ch.terminologyFindings || []).length;
-          return `
-            <div class="revise-file-diff">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-                <code style="font-weight:700;">${esc(ch.file)}</code>
-                <div style="display:flex;gap:4px;align-items:center;">
-                  <span class="pill ok">+${ch.addedLines}</span>
-                  <span class="pill err">-${ch.removedLines}</span>
-                  <span class="pill ${termErrCnt === 0 ? 'ok' : 'err'}">${termErrCnt === 0 ? '术语 0 冲突' : `术语 ${termErrCnt} 冲突`}</span>
-                  <button class="btn btn-sm rev-open-diff-btn" data-file="${esc(ch.file)}">主视图 Diff</button>
-                </div>
+        const editItems = Array.isArray(t.editItems) ? t.editItems : [];
+        const activeMacroCnt = editItems.filter(it => !it.undoneAt && it.targetKind === 'macro').length;
+        const activeAnnCnt = editItems.filter(it => !it.undoneAt && it.targetKind === 'annotation').length;
+
+        let changesHtml = '';
+        if (editItems.length > 0) {
+          const termErrTotal = (t.changes || []).reduce((acc, ch) => acc + (ch.terminologyFindings?.length || 0), 0);
+          changesHtml = `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+              <div style="display:flex;gap:4px;align-items:center;flex-wrap:wrap;">
+                <span class="pill info">共 ${editItems.length} 处改动</span>
+                <span class="pill ${termErrTotal === 0 ? 'ok' : 'err'}">${termErrTotal === 0 ? '术语 0 冲突' : `术语 ${termErrTotal} 冲突`}</span>
               </div>
-              ${ch.wordChunks?.length ? `
-                <details style="margin-top:4px;">
-                  <summary style="cursor:pointer;color:var(--primary);font-weight:600;">展开本次词级修改对照</summary>
-                  <div class="revise-mini-diff">${renderMiniWordDiff(ch.wordChunks)}</div>
-                </details>
-              ` : ''}
+              <div style="display:flex;gap:4px;align-items:center;">
+                <button class="btn btn-sm rev-toggle-style-btn" title="切换行内词级对比 / 改前改后对比">${state.revDiffStyle === 'inline' ? '切为改前/改后' : '切为词级高亮'}</button>
+                <button class="btn btn-sm btn-primary rev-open-turn-diff-btn" data-turn-id="${esc(t.id)}">大屏对照</button>
+              </div>
             </div>
+            ${editItems.map((it, idx) => `
+              <div class="rev-edit-card ${it.undoneAt ? 'is-undone' : ''}">
+                <div class="rev-edit-head">
+                  <div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                    <span class="rev-edit-badge ${it.targetKind === 'annotation' ? 'ann' : 'macro'}">${esc(it.targetLabel)}</span>
+                    <code style="font-size:10.5px;color:var(--text-muted);">${esc(it.file.replace(/^Text\//, ''))}</code>
+                    ${it.undoneAt ? '<span class="pill warn">已撤销</span>' : ''}
+                  </div>
+                  <div style="display:flex;gap:4px;align-items:center;">
+                    <button class="btn btn-sm rev-jump-edit-btn" data-turn-id="${esc(t.id)}" data-idx="${idx}">定位</button>
+                    ${!it.undoneAt && !t.undoneAt ? `<button class="btn btn-sm btn-warning rev-undo-edit-btn" data-turn-id="${esc(t.id)}" data-edit-id="${esc(it.id)}" data-label="${esc(it.targetLabel)}">撤销此项</button>` : ''}
+                  </div>
+                </div>
+                ${it.reason ? `<div style="font-size:11px;color:var(--text);font-weight:600;">${esc(it.reason)}</div>` : ''}
+                ${it.sourceNote ? `<div class="rev-edit-note">${esc(it.sourceNote.slice(0, 140))}${it.sourceNote.length > 140 ? '…' : ''}</div>` : ''}
+                ${state.revDiffStyle === 'split' ? `
+                  <div class="rev-split-diff">
+                    <div class="rev-split-box before"><div class="rev-split-label">改前</div>${esc(it.search)}</div>
+                    <div class="rev-split-box after"><div class="rev-split-label">改后</div>${esc(it.replace)}</div>
+                  </div>
+                ` : `
+                  <div class="revise-mini-diff" style="margin-top:2px;">${renderMiniWordDiff(it.wordChunks)}</div>
+                `}
+              </div>
+            `).join('')}
           `;
-        }).join('');
+        } else {
+          changesHtml = (t.changes || []).map(ch => {
+            const termErrCnt = (ch.terminologyFindings || []).length;
+            return `
+              <div class="revise-file-diff">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+                  <code style="font-weight:700;">${esc(ch.file)}</code>
+                  <div style="display:flex;gap:4px;align-items:center;">
+                    <span class="pill ok">+${ch.addedLines}</span>
+                    <span class="pill err">-${ch.removedLines}</span>
+                    <span class="pill ${termErrCnt === 0 ? 'ok' : 'err'}">${termErrCnt === 0 ? '术语 0 冲突' : `术语 ${termErrCnt} 冲突`}</span>
+                    <button class="btn btn-sm rev-open-diff-btn" data-file="${esc(ch.file)}">主视图 Diff</button>
+                  </div>
+                </div>
+                ${ch.wordChunks?.length ? `
+                  <details style="margin-top:4px;">
+                    <summary style="cursor:pointer;color:var(--primary);font-weight:600;">展开本次词级修改对照</summary>
+                    <div class="revise-mini-diff">${renderFilteredChunksHtml(ch.wordChunks, true)}</div>
+                  </details>
+                ` : ''}
+              </div>
+            `;
+          }).join('');
+        }
 
         html += `
           <div class="revise-turn ${t.undoneAt ? 'undone' : ''}">
@@ -2778,11 +3292,14 @@
             <div class="revise-turn-ai">
               <div style="white-space:pre-wrap;word-break:break-word;">${esc(t.summary || '')}</div>
               ${changesHtml || '<div style="font-size:11.5px;color:var(--text-muted);">本次未修改磁盘上的论文文件。</div>'}
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:2px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding-top:2px;flex-wrap:wrap;">
                 <span style="font-size:11px;color:var(--text-muted);">
-                  ${t.undoneAt ? '已回退此次修改' : t.commit?.committed ? `已提交 ${esc(t.commit.shortSha)}` : (t.changes?.length ? '已写入工作区' : '')}
+                  ${t.undoneAt ? '已整轮回退' : t.commit?.committed ? `已提交 ${esc(t.commit.shortSha)}` : (t.changes?.length ? '已写入工作区' : '')}
                 </span>
-                ${t.canUndo && !t.undoneAt ? `<button class="btn btn-sm btn-warning rev-undo-btn" data-turn-id="${esc(t.id)}">回退此次修改</button>` : ''}
+                <div style="display:flex;gap:5px;flex-wrap:wrap;">
+                  ${!t.undoneAt && activeMacroCnt > 0 && activeAnnCnt > 0 ? `<button class="btn btn-sm btn-warning rev-undo-macro-btn" data-turn-id="${esc(t.id)}">仅撤销宏观 (${activeMacroCnt})</button>` : ''}
+                  ${t.canUndo && !t.undoneAt ? `<button class="btn btn-sm btn-danger rev-undo-btn" data-turn-id="${esc(t.id)}">整轮回退</button>` : ''}
+                </div>
               </div>
             </div>
           </div>
@@ -2799,7 +3316,7 @@
               ${st.thoughtChars > 0 ? `<span style="font-size:11px;color:var(--text-muted);">深度思考已生成 ${st.thoughtChars} 字符...</span>` : ''}
             </div>
             <div class="revise-turn-ai">
-              <div style="white-space:pre-wrap;word-break:break-word;color:var(--text-muted);">${previewClean ? esc(previewClean) : '正在结合 AGENTS.md 写作规范、术语表与批注生成修改补丁...'}</div>
+              <div style="white-space:pre-wrap;word-break:break-word;color:var(--text-muted);">${previewClean ? esc(previewClean) : '正在结合写作规范、术语表与批注生成修改补丁...'}</div>
             </div>
           </div>
         `;
@@ -2808,14 +3325,63 @@
       box.innerHTML = html;
       box.scrollTop = box.scrollHeight;
 
+      box.querySelectorAll('.rev-toggle-style-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.revDiffStyle = state.revDiffStyle === 'inline' ? 'split' : 'inline';
+          renderRevisionFeed();
+        });
+      });
+
+      box.querySelectorAll('.rev-open-turn-diff-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.activeReviewTurnId = btn.dataset.turnId;
+          setTab('diff');
+          renderMainView();
+        });
+      });
+
+      box.querySelectorAll('.rev-jump-edit-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const turn = turns.find(item => item.id === btn.dataset.turnId);
+          const it = turn?.editItems?.[Number(btn.dataset.idx)];
+          if (it) jumpToEditInReader(it.file, it.sentId, it.replace);
+        });
+      });
+
+      box.querySelectorAll('.rev-undo-edit-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          try {
+            await performGranularUndo(btn.dataset.turnId, {editIds: [btn.dataset.editId]}, `已单独撤销「${btn.dataset.label}」并恢复对应批注`);
+          } catch (err) {
+            showToast(`撤销失败：${err.message}`);
+            btn.disabled = false;
+          }
+        });
+      });
+
+      box.querySelectorAll('.rev-undo-macro-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          try {
+            await performGranularUndo(btn.dataset.turnId, {targetKind: 'macro'}, '已仅撤销本轮宏观修改（单句批注修改已保留）');
+          } catch (err) {
+            showToast(`撤销失败：${err.message}`);
+            btn.disabled = false;
+          }
+        });
+      });
+
       box.querySelectorAll('.rev-open-diff-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
+          state.activeReviewTurnId = null;
           const targetFile = btn.dataset.file;
           if (state.file !== targetFile) state.file = targetFile;
           state.diffFrom = 'HEAD';
           state.diffTo = '__WORKTREE__';
           setTab('diff');
           renderFileList();
+          updateLockUi();
           await Promise.all([loadDocument(), loadDiff()]);
         });
       });
@@ -2825,15 +3391,7 @@
           const turnId = btn.dataset.turnId;
           btn.disabled = true;
           try {
-            const res = await apiPost('/api/revise/undo', {
-              turnId,
-              restoreAnnotations: true,
-              autoCommit: $('rev-auto-commit').checked,
-            });
-            applyAnnotationsPayload(res.annotations);
-            await Promise.all([loadMeta(), loadDocument(), loadHistory(), loadTerminology(), loadRevisionHistory()]);
-            if (state.tab === 'diff') await loadDiff();
-            showToast(`已回退修改（恢复 ${res.restoredFiles.join(', ')} 及对应批注）`);
+            await performGranularUndo(turnId, {}, '已整轮回退修改并恢复对应批注');
           } catch (err) {
             showToast(`回退失败：${err.message}`);
             btn.disabled = false;
@@ -3078,6 +3636,8 @@
     $('translate-all-btn').addEventListener('click', translateWholeDocument);
     $('stop-translate-btn').addEventListener('click', stopStreamTranslation);
     $('recompile-pdf-btn').addEventListener('click', () => recompileFullPdf({switchToTab: true}));
+    $('toggle-lock-btn').addEventListener('click', () => toggleFileLock(state.file));
+    $('rev-unlock-active-btn').addEventListener('click', () => toggleFileLock(state.file));
     $('back-worktree-btn').addEventListener('click', async () => {
       state.ref = '__WORKTREE__';
       await loadDocument();

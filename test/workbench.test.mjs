@@ -349,3 +349,162 @@ test('HTTP server serves meta, settings, project switching, git init, and mock t
     fs.rmSync(repoB, {recursive: true, force: true});
   }
 });
+
+test('reviser supports per-edit hunk diffs, granular macro/annotation undo, and chapter lock write guards', async () => {
+  const parsed = parseRevisionBlocks([
+    '<summary>已分别处理句级批注和宏观意见。</summary>',
+    '<<<EDIT file="Text/01_introduction.tex" target="Text/01_introduction.tex::P1-S1" reason="简化首句">>>',
+    '<<<SEARCH>>>',
+    'First original sentence.',
+    '<<<REPLACE>>>',
+    'First revised sentence.',
+    '<<<END_EDIT>>>',
+    '<<<EDIT file="Text/01_introduction.tex" target="macro" reason="润色第二句">>>',
+    '<<<SEARCH>>>',
+    'Second original sentence.',
+    '<<<REPLACE>>>',
+    'Second revised sentence.',
+    '<<<END_EDIT>>>',
+  ].join('\n'));
+  assert.equal(parsed.edits.length, 2);
+  assert.equal(parsed.edits[0].target, 'Text/01_introduction.tex::P1-S1');
+  assert.equal(parsed.edits[0].reason, '简化首句');
+  assert.equal(parsed.edits[1].target, 'macro');
+
+  const repo = createTempPaperRepo({subtree: false});
+  const introPath = path.join(repo.config.paperAbsDir, 'Text', '01_introduction.tex');
+  fs.writeFileSync(introPath, '\\section{Introduction}\nFirst original sentence. Second original sentence.\n', 'utf8');
+  git(repo.dir, ['add', '.']);
+  git(repo.dir, ['commit', '-m', 'seed intro']);
+  const firstSha = git(repo.dir, ['rev-parse', 'HEAD']);
+
+  const settingsFile = path.join(repo.dir, '.paper-workbench', 'settings.json');
+  const store = new SettingsStore({settingsFile, initialConfig: repo.config});
+  store.updateLlmSettings({
+    activeBackend: 'openai',
+    openai: {baseUrl: 'https://api.example.com/v1', apiKey: 'test-key', model: 'gpt-4.1', authType: 'api_key'},
+  });
+
+  const reviser = new PaperReviser({
+    config: repo.config,
+    settingsStore: store,
+    openaiCallImpl: async () => ({
+      text: [
+        '<summary>已分别处理句级批注与宏观意见。</summary>',
+        '<<<EDIT file="Text/01_introduction.tex" target="Text/01_introduction.tex::P1-S1" reason="回应句级批注">>>',
+        '<<<SEARCH>>>',
+        'First original sentence.',
+        '<<<REPLACE>>>',
+        'First revised sentence.',
+        '<<<END_EDIT>>>',
+        '<<<EDIT file="Text/01_introduction.tex" target="macro" reason="回应宏观意见">>>',
+        '<<<SEARCH>>>',
+        'Second original sentence.',
+        '<<<REPLACE>>>',
+        'Second revised sentence.',
+        '<<<END_EDIT>>>',
+      ].join('\n'),
+      usage: null,
+    }),
+  });
+  reviser.upsertAnnotation({
+    file: 'Text/01_introduction.tex',
+    sentId: 'P1-S1',
+    line: 2,
+    quote: 'First original sentence.',
+    note: '精简第一句',
+  });
+
+  const server = createPaperWorkbenchServer({config: repo.config, settingsStore: store, reviser});
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    // 1. Run revision with both annotation and macro instruction
+    const rev = await (await fetch(`${base}/api/revise`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        macroPrompt: '顺手润色第二句',
+        activeFile: 'Text/01_introduction.tex',
+        modelId: 'openai:gpt-4.1',
+        clearAppliedAnnotations: true,
+      }),
+    })).json();
+    assert.equal(rev.ok, true);
+    assert.equal(rev.turn.editItems.length, 2);
+    assert.equal(rev.turn.editItems[0].targetKind, 'annotation');
+    assert.equal(rev.turn.editItems[1].targetKind, 'macro');
+    assert.equal(fs.readFileSync(introPath, 'utf8'), '\\section{Introduction}\nFirst revised sentence. Second revised sentence.\n');
+
+    // 2. Lock chapter -> blocks granular undo, full undo, AI revise, and git restore
+    const lockOn = await (await fetch(`${base}/api/locks`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({action: 'lock', file: 'Text/01_introduction.tex'}),
+    })).json();
+    assert.equal(lockOn.ok, true);
+    assert.equal(lockOn.locked, true);
+    assert.deepEqual(lockOn.lockedFiles, ['Text/01_introduction.tex']);
+
+    const blockedUndo = await fetch(`${base}/api/revise/undo`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({turnId: rev.turn.id, targetKind: 'macro'}),
+    });
+    assert.equal(blockedUndo.status, 400);
+    assert.match((await blockedUndo.json()).error, /已锁定/);
+
+    const blockedRevise = await fetch(`${base}/api/revise`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        macroPrompt: '再改一次',
+        activeFile: 'Text/01_introduction.tex',
+        modelId: 'openai:gpt-4.1',
+      }),
+    });
+    assert.equal(blockedRevise.status, 400);
+    assert.match((await blockedRevise.json()).error, /已锁定/);
+
+    const blockedRestore = await fetch(`${base}/api/restore`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({sha: firstSha, scope: 'file', file: 'Text/01_introduction.tex'}),
+    });
+    assert.equal(blockedRestore.status, 400);
+    assert.match((await blockedRestore.json()).error, /已锁定/);
+
+    // 3. Unlock chapter -> granular macro undo preserves annotation edit, then annotation undo restores annotation
+    const lockOff = await (await fetch(`${base}/api/locks`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({action: 'unlock', file: 'Text/01_introduction.tex'}),
+    })).json();
+    assert.equal(lockOff.ok, true);
+    assert.equal(lockOff.locked, false);
+
+    const undoMacro = await (await fetch(`${base}/api/revise/undo`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({turnId: rev.turn.id, targetKind: 'macro'}),
+    })).json();
+    assert.equal(undoMacro.ok, true);
+    assert.equal(undoMacro.allUndone, false);
+    assert.equal(fs.readFileSync(introPath, 'utf8'), '\\section{Introduction}\nFirst revised sentence. Second original sentence.\n');
+    assert.equal(undoMacro.annotations.total, 0);
+
+    const undoAnn = await (await fetch(`${base}/api/revise/undo`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({turnId: rev.turn.id, editIds: [rev.turn.editItems[0].id]}),
+    })).json();
+    assert.equal(undoAnn.ok, true);
+    assert.equal(undoAnn.allUndone, true);
+    assert.equal(fs.readFileSync(introPath, 'utf8'), '\\section{Introduction}\nFirst original sentence. Second original sentence.\n');
+    assert.equal(undoAnn.annotations.total, 1);
+    assert.equal(undoAnn.annotations.items[0].id, 'Text/01_introduction.tex::P1-S1');
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+    fs.rmSync(repo.dir, {recursive: true, force: true});
+  }
+});

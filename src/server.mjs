@@ -94,6 +94,7 @@ export function createPaperWorkbenchServer({
   cacheFile = null,
   annotationsFile = null,
   revisionsFile = null,
+  lockedFilesPath = null,
   settingsFile = undefined,
   settingsStore = null,
   htmlPath = DEFAULT_PUBLIC_HTML,
@@ -129,6 +130,7 @@ export function createPaperWorkbenchServer({
       config: cfg,
       annotationsFile: annotationsFile || cfg.annotationsFile,
       revisionsFile: revisionsFile || cfg.revisionsFile,
+      lockedFilesPath: lockedFilesPath || cfg.lockedFilesFile,
       settingsStore: store,
     }),
   });
@@ -181,6 +183,7 @@ export function createPaperWorkbenchServer({
         const translationProviders = await runtime.translator.detectProviders();
         const pdfStatus = runtime.pdfCompiler.getStatus();
         const annotations = runtime.reviser.listAnnotations();
+        const lockedFiles = runtime.reviser.listLockedFiles();
         const gitRemotes = listGitRemotes(activeConfig);
         sendJson(res, 200, {
           ok: true,
@@ -202,6 +205,7 @@ export function createPaperWorkbenchServer({
           translationProviders,
           pdfStatus,
           annotations,
+          lockedFiles,
           settings: store.getPublicSettings(),
         });
         return;
@@ -550,6 +554,7 @@ export function createPaperWorkbenchServer({
           ok: true,
           file: rel,
           ref,
+          locked: runtime.reviser.isFileLocked(rel),
           rawTex: docRes.content,
           parsed,
           bibEntries,
@@ -588,11 +593,39 @@ export function createPaperWorkbenchServer({
         return;
       }
 
+      if (req.method === 'GET' && pathname === '/api/locks') {
+        sendJson(res, 200, {ok: true, lockedFiles: runtime.reviser.listLockedFiles()});
+        return;
+      }
+
+      if (req.method === 'POST' && pathname === '/api/locks') {
+        const body = await readJsonBody(req);
+        if (!body.file) throw new Error('file is required');
+        let result;
+        if (body.action === 'toggle' || typeof body.locked !== 'boolean') {
+          if (body.action === 'lock') result = runtime.reviser.setFileLocked(body.file, true);
+          else if (body.action === 'unlock') result = runtime.reviser.setFileLocked(body.file, false);
+          else result = runtime.reviser.toggleFileLocked(body.file);
+        } else {
+          result = runtime.reviser.setFileLocked(body.file, body.locked);
+        }
+        sendJson(res, 200, {ok: true, ...result});
+        return;
+      }
+
       if (req.method === 'POST' && pathname === '/api/restore') {
         const body = await readJsonBody(req);
+        const scope = body.scope || 'file';
+        const lockedFiles = runtime.reviser.listLockedFiles();
+        if (scope === 'file' && body.file && runtime.reviser.isFileLocked(body.file)) {
+          throw new Error(`章节 ${normalizePaperRelPath(body.file, activeConfig)} 当前已锁定，无法恢复历史版本，请先解锁。`);
+        }
+        if (scope === 'all' && lockedFiles.length > 0) {
+          throw new Error(`存在已锁定章节（${lockedFiles.join(', ')}），无法执行整目录恢复，请先解锁。`);
+        }
         const result = restorePaperVersion(activeConfig, {
           sha: body.sha,
-          scope: body.scope || 'file',
+          scope,
           file: body.file || null,
           autoSnapshot: body.autoSnapshot !== false,
         });
@@ -819,10 +852,21 @@ export function createPaperWorkbenchServer({
 
       if (req.method === 'POST' && pathname === '/api/revise/undo') {
         const body = await readJsonBody(req);
-        const undone = runtime.reviser.undoRevision(body.turnId, {
-          restoreAnnotations: body.restoreAnnotations !== false,
-          autoCommit: Boolean(body.autoCommit),
-        });
+        const hasGranular = (Array.isArray(body.editIds) && body.editIds.length > 0)
+          || Boolean(body.targetKind)
+          || Boolean(body.annotationId);
+        const undone = hasGranular
+          ? runtime.reviser.undoRevisionItems(body.turnId, {
+              editIds: Array.isArray(body.editIds) ? body.editIds : null,
+              targetKind: body.targetKind || null,
+              annotationId: body.annotationId || null,
+              restoreAnnotations: body.restoreAnnotations !== false,
+              autoCommit: Boolean(body.autoCommit),
+            })
+          : runtime.reviser.undoRevision(body.turnId, {
+              restoreAnnotations: body.restoreAnnotations !== false,
+              autoCommit: Boolean(body.autoCommit),
+            });
         sendJson(res, 200, {ok: true, ...undone});
         return;
       }
@@ -891,7 +935,7 @@ export function createPaperWorkbenchServer({
       sendJson(res, 404, {ok: false, error: `Not found: ${req.method} ${pathname}`});
     } catch (err) {
       const msg = err?.message || String(err);
-      const status = /Invalid|Path traversal|Temporary|required|Unsupported|does not exist/.test(msg) ? 400 : 500;
+      const status = /Invalid|Path traversal|Temporary|required|Unsupported|does not exist|已锁定/.test(msg) ? 400 : 500;
       if (!res.headersSent) sendJson(res, status, {ok: false, error: msg});
       else if (!res.writableEnded) res.end();
     }

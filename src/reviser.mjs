@@ -83,18 +83,27 @@ export function validateLatexContent(content, fileLabel = 'TeX file') {
 }
 
 /**
- * Parses `<summary>...</summary>` and `<<<EDIT file="...">>> ... <<<SEARCH>>> ... <<<REPLACE>>> ... <<<END_EDIT>>>` blocks.
+ * Parses `<summary>...</summary>` and `<<<EDIT file="..." [target="..."] [reason="..."]>>> ... <<<SEARCH>>> ... <<<REPLACE>>> ... <<<END_EDIT>>>` blocks.
  */
 export function parseRevisionBlocks(rawText, config = null) {
   const text = String(rawText || '');
   const summaryMatch = text.match(/<summary>([\s\S]*?)<\/summary>/i);
 
   const edits = [];
-  const blockRe = /<<<EDIT\s+file="([^"]+)"\s*>>>\s*<<<SEARCH>>>\r?\n?([\s\S]*?)\r?\n?<<<REPLACE>>>\r?\n?([\s\S]*?)\r?\n?<<<END_EDIT>>>/g;
+  const blockRe = /<<<EDIT\s+([^>]+?)\s*>>>\s*<<<SEARCH>>>\r?\n?([\s\S]*?)\r?\n?<<<REPLACE>>>\r?\n?([\s\S]*?)\r?\n?<<<END_EDIT>>>/g;
+  const attrRe = /([a-zA-Z0-9_-]+)="([^"]*)"/g;
   let m;
   while ((m = blockRe.exec(text)) !== null) {
+    const attrs = {};
+    let am;
+    while ((am = attrRe.exec(m[1])) !== null) {
+      attrs[am[1].toLowerCase()] = am[2].trim();
+    }
+    if (!attrs.file) continue;
     edits.push({
-      file: normalizePaperRelPath(m[1].trim(), config),
+      file: normalizePaperRelPath(attrs.file, config),
+      target: attrs.target || attrs.source || '',
+      reason: attrs.reason || '',
       search: m[2],
       replace: sanitizeLatexAscii(m[3]),
     });
@@ -109,6 +118,89 @@ export function parseRevisionBlocks(rawText, config = null) {
   }
 
   return {summary, edits};
+}
+
+function normalizeMatchText(raw) {
+  return String(raw || '')
+    .replace(/\\[a-zA-Z]+\*?\{([^}]*)\}/g, ' $1 ')
+    .replace(/\\[a-zA-Z]+\*?/g, ' ')
+    .replace(/[{}~`^$%]/g, ' ')
+    .replace(/[^a-zA-Z0-9]+/g, ' ')
+    .toLowerCase()
+    .trim();
+}
+
+function resolveEditAttribution(edit, selectedAnnotations, macroPrompt) {
+  const rawTarget = String(edit.target || '').trim();
+  const sameFileAnns = selectedAnnotations.filter(a => a.file === edit.file);
+
+  if (rawTarget && rawTarget.toLowerCase() !== 'macro') {
+    const exact = selectedAnnotations.find(
+      a => a.id === rawTarget || (a.file === edit.file && a.sentId === rawTarget),
+    );
+    if (exact) {
+      return {
+        targetKind: 'annotation',
+        annotationId: exact.id,
+        sentId: exact.sentId,
+        targetLabel: `句级批注 · ${exact.sentId}`,
+        sourceNote: exact.note || '',
+      };
+    }
+  }
+
+  if (rawTarget.toLowerCase() !== 'macro' && sameFileAnns.length > 0) {
+    const searchNorm = normalizeMatchText(edit.search);
+    const searchWords = new Set(searchNorm.split(' ').filter(w => w.length >= 3));
+    let best = null;
+    let bestScore = 0;
+    for (const ann of sameFileAnns) {
+      const qNorm = normalizeMatchText(ann.quote);
+      if (!qNorm) continue;
+      if (searchNorm.includes(qNorm) || qNorm.includes(searchNorm)) {
+        best = ann;
+        bestScore = 1;
+        break;
+      }
+      const qWords = qNorm.split(' ').filter(w => w.length >= 3);
+      if (!qWords.length) continue;
+      let hit = 0;
+      for (const w of qWords) if (searchWords.has(w)) hit++;
+      const score = hit / qWords.length;
+      if (score > bestScore && score >= 0.45) {
+        best = ann;
+        bestScore = score;
+      }
+    }
+    if (best) {
+      return {
+        targetKind: 'annotation',
+        annotationId: best.id,
+        sentId: best.sentId,
+        targetLabel: `句级批注 · ${best.sentId}`,
+        sourceNote: best.note || '',
+      };
+    }
+  }
+
+  if (!macroPrompt && sameFileAnns.length === 1) {
+    const only = sameFileAnns[0];
+    return {
+      targetKind: 'annotation',
+      annotationId: only.id,
+      sentId: only.sentId,
+      targetLabel: `句级批注 · ${only.sentId}`,
+      sourceNote: only.note || '',
+    };
+  }
+
+  return {
+    targetKind: 'macro',
+    annotationId: null,
+    sentId: null,
+    targetLabel: '宏观修改意见',
+    sourceNote: macroPrompt || '',
+  };
 }
 
 function applySingleSearchReplace(content, searchRaw, replaceRaw, fileLabel, editIdx) {
@@ -172,6 +264,7 @@ export class PaperReviser {
     repoRoot = null,
     annotationsFile = null,
     revisionsFile = null,
+    lockedFilesPath = null,
     agyClient = null,
     agyBin = null,
     settingsStore = null,
@@ -182,12 +275,68 @@ export class PaperReviser {
     this.repoRoot = this.config.repoRoot;
     this.annotationsFile = annotationsFile || this.config.annotationsFile;
     this.revisionsFile = revisionsFile || this.config.revisionsFile;
+    this.lockedFilesPath = lockedFilesPath || this.config.lockedFilesFile || path.join(this.config.cacheDir, 'locked-files.json');
     this.timeoutMs = timeoutMs;
     this.agyBin = agyBin;
     this.settingsStore = settingsStore;
     this.openaiCallImpl = openaiCallImpl;
     this._customAgyClient = Boolean(agyClient);
     this.agyClient = agyClient || new AgyAcpClient({binPath: agyBin, defaultTimeoutMs: timeoutMs});
+  }
+
+  // -------------------- Persistent Locked Files Guard --------------------
+
+  _readLockedFilesStore() {
+    const raw = readJsonOrDefault(this.lockedFilesPath, {version: 1, lockedFiles: []});
+    const list = Array.isArray(raw?.lockedFiles) ? raw.lockedFiles : [];
+    const seen = new Set();
+    const normalized = [];
+    for (const entry of list) {
+      if (typeof entry !== 'string' || !entry.trim()) continue;
+      try {
+        const rel = normalizePaperRelPath(entry, this.config);
+        if (!seen.has(rel)) {
+          seen.add(rel);
+          normalized.push(rel);
+        }
+      } catch {
+        // Ignore malformed entries.
+      }
+    }
+    return normalized.sort();
+  }
+
+  _writeLockedFilesStore(lockedFiles) {
+    const unique = [...new Set(lockedFiles.map(f => normalizePaperRelPath(f, this.config)))].sort();
+    writeJsonAtomic(this.lockedFilesPath, {
+      version: 1,
+      description: 'Locked manuscript chapters (AI revisions, undo, and history restore are blocked on locked files until unlocked).',
+      lockedFiles: unique,
+    });
+    return unique;
+  }
+
+  listLockedFiles() {
+    return this._readLockedFilesStore();
+  }
+
+  isFileLocked(file) {
+    const rel = normalizePaperRelPath(file, this.config);
+    return this._readLockedFilesStore().includes(rel);
+  }
+
+  setFileLocked(file, locked) {
+    const rel = normalizePaperRelPath(file, this.config);
+    const current = new Set(this._readLockedFilesStore());
+    if (locked) current.add(rel);
+    else current.delete(rel);
+    const lockedFiles = this._writeLockedFilesStore([...current]);
+    return {file: rel, locked: Boolean(locked), lockedFiles};
+  }
+
+  toggleFileLocked(file) {
+    const rel = normalizePaperRelPath(file, this.config);
+    return this.setFileLocked(rel, !this.isFileLocked(rel));
   }
 
   _getAgyBin() {
@@ -423,6 +572,12 @@ export class PaperReviser {
     const files = Object.keys(beforeMap);
     if (files.length === 0) throw new Error('该次对话未修改任何论文文件，无需回退。');
 
+    const lockedSet = new Set(this.listLockedFiles());
+    const lockedTargets = files.map(f => normalizePaperRelPath(f, this.config)).filter(f => lockedSet.has(f));
+    if (lockedTargets.length > 0) {
+      throw new Error(`无法回退：章节 ${lockedTargets.join(', ')} 当前已锁定，请先点击「解锁」后再回退。`);
+    }
+
     for (const rel of files) {
       const safeRel = normalizePaperRelPath(rel, this.config);
       const absPath = path.join(this.config.paperAbsDir, safeRel);
@@ -460,6 +615,113 @@ export class PaperReviser {
     };
   }
 
+  undoRevisionItems(
+    turnId,
+    {editIds = null, targetKind = null, annotationId = null, restoreAnnotations = true, autoCommit = false} = {},
+  ) {
+    const turns = this._readRevisionsStore();
+    const idx = turns.findIndex(t => t.id === turnId);
+    if (idx < 0) throw new Error(`未找到改稿记录: ${turnId}`);
+    const turn = turns[idx];
+    if (turn.undoneAt) throw new Error('该次改稿已整轮回退。');
+    const allItems = Array.isArray(turn.editItems) ? turn.editItems : [];
+    if (allItems.length === 0) {
+      throw new Error('该条旧记录不包含逐项修改元数据，请使用「整轮回退」还原。');
+    }
+
+    const idSet = Array.isArray(editIds) && editIds.length > 0 ? new Set(editIds.map(String)) : null;
+    const selected = allItems.filter(item => {
+      if (item.undoneAt) return false;
+      if (idSet && !idSet.has(item.id)) return false;
+      if (targetKind && item.targetKind !== targetKind) return false;
+      if (annotationId && item.annotationId !== annotationId) return false;
+      return Boolean(idSet || targetKind || annotationId);
+    });
+
+    if (selected.length === 0) {
+      throw new Error('没有可撤销的对应修改项（可能已经撤销过）。');
+    }
+
+    const lockedSet = new Set(this.listLockedFiles());
+    const lockedTargets = [...new Set(selected.map(it => normalizePaperRelPath(it.file, this.config)).filter(f => lockedSet.has(f)))];
+    if (lockedTargets.length > 0) {
+      throw new Error(`无法撤销：章节 ${lockedTargets.join(', ')} 当前已锁定，请先点击「解锁」后再撤销。`);
+    }
+
+    const fileMap = new Map();
+    for (const item of [...selected].reverse()) {
+      const safeRel = normalizePaperRelPath(item.file, this.config);
+      const absPath = path.join(this.config.paperAbsDir, safeRel);
+      if (!fs.existsSync(absPath)) {
+        throw new Error(`目标论文文件不存在: ${safeRel}`);
+      }
+      const cur = fileMap.has(safeRel) ? fileMap.get(safeRel) : fs.readFileSync(absPath, 'utf8');
+      let reverted;
+      try {
+        reverted = applySingleSearchReplace(cur, item.replace, item.search, safeRel, 0);
+      } catch {
+        throw new Error(
+          `无法单独撤销 ${item.targetLabel}（${safeRel}）：该处文本在后续轮次已被再次修改。请改用「整轮回退」或先撤销更新的修改。`,
+        );
+      }
+      validateLatexContent(reverted, safeRel);
+      fileMap.set(safeRel, reverted);
+    }
+
+    const restoredFiles = [...fileMap.keys()];
+    for (const [safeRel, content] of fileMap.entries()) {
+      const absPath = path.join(this.config.paperAbsDir, safeRel);
+      fs.writeFileSync(absPath, content, 'utf8');
+    }
+
+    const nowIso = new Date().toISOString();
+    const undoneAnnIds = new Set();
+    for (const item of selected) {
+      item.undoneAt = nowIso;
+      if (item.annotationId) undoneAnnIds.add(item.annotationId);
+    }
+
+    if (restoreAnnotations && undoneAnnIds.size > 0 && Array.isArray(turn.annotationsUsed)) {
+      const existing = this._readAnnotationsStore();
+      const seen = new Set(existing.map(a => a.id));
+      for (const ann of turn.annotationsUsed) {
+        if (ann?.id && undoneAnnIds.has(ann.id) && !seen.has(ann.id)) {
+          existing.push(ann);
+          seen.add(ann.id);
+        }
+      }
+      this._writeAnnotationsStore(existing);
+    }
+
+    const allUndone = allItems.every(it => Boolean(it.undoneAt));
+    if (allUndone) {
+      turn.undoneAt = nowIso;
+    }
+
+    let commitResult = null;
+    if (autoCommit || turn.commit?.committed) {
+      commitResult = commitPaperChanges(this.config, {
+        message: `docs(paper): undo ${selected.length} edit(s) from revision ${turn.id.slice(0, 8)}`,
+        files: restoredFiles,
+      });
+    }
+
+    this._writeRevisionsStore(turns);
+    const {snapshots, ...publicTurn} = turn;
+    return {
+      undoneTurnId: turn.id,
+      undoneEditIds: selected.map(it => it.id),
+      restoredFiles,
+      allUndone,
+      turn: {
+        ...publicTurn,
+        canUndo: Boolean(!publicTurn.undoneAt && snapshots && Object.keys(snapshots.before || {}).length > 0),
+      },
+      annotations: this.listAnnotations(),
+      commit: commitResult,
+    };
+  }
+
   // -------------------- Prompt Assembly & Safe Revision Execution --------------------
 
   _listTextFilesOnDisk() {
@@ -486,7 +748,7 @@ export class PaperReviser {
     return annotatedFiles.length > 0 ? annotatedFiles : [safeActive];
   }
 
-  _buildRevisionPrompt({macroPrompt, annotations, targetFiles, fileContents, recentTurns}) {
+  _buildRevisionPrompt({macroPrompt, annotations, targetFiles, lockedFiles = [], fileContents, recentTurns}) {
     const rulesText = this.config.rulesFile && fs.existsSync(this.config.rulesFile)
       ? fs.readFileSync(this.config.rulesFile, 'utf8')
       : '';
@@ -503,11 +765,15 @@ export class PaperReviser {
 
     const annotationsBlock = annotations.length > 0
       ? annotations.map((a, idx) => (
-          `${idx + 1}. [${a.file} :: ${a.sentId}${a.line ? ` (around line ${a.line})` : ''}]\n` +
+          `${idx + 1}. target="${a.id}" [${a.file} :: ${a.sentId}${a.line ? ` (around line ${a.line})` : ''}]\n` +
           `   Annotated sentence: "${a.quote || '(see file)'}"\n` +
           `   Author's revision note: ${a.note}`
         )).join('\n\n')
       : '(No sentence-level annotations attached for this turn.)';
+
+    const lockedBlock = lockedFiles.length > 0
+      ? lockedFiles.map(f => `- ${f} (LOCKED BY AUTHOR — DO NOT EMIT ANY <<<EDIT>>> FOR THIS FILE)`).join('\n')
+      : '(none)';
 
     const filesBlock = targetFiles.map(rel => (
       `=== FILE: ${rel} ===\n${fileContents.get(rel)}\n=== END FILE: ${rel} ===`
@@ -520,6 +786,7 @@ export class PaperReviser {
       '- Use pure ASCII ONLY (`<= 127`) inside `.tex` and `.bib` files (`---`, `--`, `` ``...\'\' ``; NEVER Unicode smart quotes, dashes, or non-ASCII characters in `.tex`).',
       '- Preserve balanced LaTeX braces, `% TODO` placeholders, `\\label{...}`, `\\ref{...}`, and citation keys unless explicitly asked to change them.',
       '- Strictly respect the terminology glossary and any project writing rules provided below.',
+      '- NEVER modify any file listed in LOCKED FILES below.',
       '',
     ];
 
@@ -530,6 +797,9 @@ export class PaperReviser {
     lines.push(
       `--- AUTHORITATIVE TERMINOLOGY (${this.config.terminologyRelPath}) ---`,
       termBlock,
+      '',
+      '--- LOCKED FILES (READ-ONLY, DO NOT MODIFY) ---',
+      lockedBlock,
       '',
       '--- RECENT WORKBENCH CONVERSATION CONTEXT ---',
       historyContext,
@@ -545,8 +815,8 @@ export class PaperReviser {
       '',
       '--- OUTPUT FORMAT CONTRACT (MANDATORY) ---',
       '1. First, output `<summary>` ... `</summary>` in concise Chinese summarizing how you addressed the macro instruction and each annotation (or answering the author if they asked a question without requesting edits).',
-      '2. Next, for every modification to a target file, output one or more exact search-and-replace blocks using this exact delimiter syntax (do NOT wrap blocks in markdown triple backticks, and do NOT escape LaTeX backslashes):',
-      `<<<EDIT file="${targetFiles[0] || this.config.mainTex}">>>`,
+      '2. Next, for every modification to a target file, output a SEPARATE search-and-replace block for EACH distinct annotation or macro edit (so the author can inspect and undo each one independently!). Include `target="<exact annotation target id from above, or macro>"` and a brief Chinese `reason="..."` attribute (do NOT wrap blocks in markdown triple backticks, and do NOT escape LaTeX backslashes):',
+      `<<<EDIT file="${targetFiles[0] || this.config.mainTex}" target="${targetFiles[0] || this.config.mainTex}::P1-S1" reason="简述这处改动的目的">>>`,
       '<<<SEARCH>>>',
       'exact existing lines copied verbatim from the file above (include enough context to be unique)',
       '<<<REPLACE>>>',
@@ -656,14 +926,29 @@ export class PaperReviser {
     const catalog = await this.getModelCatalog({refresh: false});
     const resolvedModel = resolveCatalogModelSelection(catalog, {familyId, reasoningEffort, modelId});
 
+    const lockedFiles = this.listLockedFiles();
+    const lockedSet = new Set(lockedFiles);
+    const lockedAnnotated = [...new Set(
+      selectedAnnotations
+        .map(a => normalizePaperRelPath(a.file, this.config))
+        .filter(f => lockedSet.has(f)),
+    )];
+    if (lockedAnnotated.length > 0) {
+      throw new Error(`以下章节已锁定，禁止 AI 修改：${lockedAnnotated.join(', ')}。如需修改请先点击「解锁」。`);
+    }
+
     const effectiveScope = (scope === 'smart' && cleanMacro)
       ? 'active_plus_annotated'
       : scope;
-    const targetFiles = this._resolveTargetFiles({
+    const rawTargetFiles = this._resolveTargetFiles({
       scope: effectiveScope,
       activeFile: activeFile || this.config.mainTex,
       annotations: selectedAnnotations,
     });
+    const targetFiles = rawTargetFiles.filter(f => !lockedSet.has(f));
+    if (targetFiles.length === 0) {
+      throw new Error(`当前目标章节（${rawTargetFiles.join(', ')}）均已锁定，已阻止 AI 修改。如需修改请先点击「解锁」。`);
+    }
 
     const fileContents = new Map();
     for (const rel of targetFiles) {
@@ -679,6 +964,7 @@ export class PaperReviser {
       macroPrompt: cleanMacro,
       annotations: selectedAnnotations,
       targetFiles,
+      lockedFiles,
       fileContents,
       recentTurns: priorTurns,
     });
@@ -698,8 +984,12 @@ export class PaperReviser {
 
     const nextContents = new Map(fileContents);
     const editCounts = new Map();
+    const editItems = [];
     for (let i = 0; i < edits.length; i++) {
       const ed = edits[i];
+      if (lockedSet.has(ed.file)) {
+        throw new Error(`安全拦截：章节 ${ed.file} 当前已锁定，已拒绝写入模型的修改。`);
+      }
       if (!nextContents.has(ed.file)) {
         const abs = path.join(this.config.paperAbsDir, ed.file);
         if (!fs.existsSync(abs)) {
@@ -709,9 +999,30 @@ export class PaperReviser {
         fileContents.set(ed.file, orig);
         nextContents.set(ed.file, orig);
       }
-      const updated = applySingleSearchReplace(nextContents.get(ed.file), ed.search, ed.replace, ed.file, i);
+      const beforeEdit = nextContents.get(ed.file);
+      const updated = applySingleSearchReplace(beforeEdit, ed.search, ed.replace, ed.file, i);
       nextContents.set(ed.file, updated);
       editCounts.set(ed.file, (editCounts.get(ed.file) || 0) + 1);
+      if (updated !== beforeEdit) {
+        const attr = resolveEditAttribution(ed, selectedAnnotations, cleanMacro);
+        const localStats = countDiffStats(ed.search, ed.replace);
+        editItems.push({
+          id: `edit-${i + 1}`,
+          file: ed.file,
+          targetKind: attr.targetKind,
+          annotationId: attr.annotationId,
+          sentId: attr.sentId,
+          targetLabel: attr.targetLabel,
+          sourceNote: attr.sourceNote,
+          reason: ed.reason || '',
+          search: ed.search,
+          replace: ed.replace,
+          addedLines: localStats.addedLines,
+          removedLines: localStats.removedLines,
+          wordChunks: localStats.wordChunks.slice(0, 600),
+          undoneAt: null,
+        });
+      }
     }
 
     const termLoaded = loadTerminology(this.config);
@@ -775,6 +1086,7 @@ export class PaperReviser {
         ...rest,
         wordChunks: wordChunks.slice(0, 1200),
       })),
+      editItems,
       commit: commitResult,
       usage: llmRes.usage || null,
       snapshots: {

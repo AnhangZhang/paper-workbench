@@ -97,6 +97,7 @@ export function resolveWorkbenchConfig({
     translationsCacheFile: path.join(absCacheDir, 'translations.json'),
     annotationsFile: path.join(absCacheDir, 'annotations.json'),
     revisionsFile: path.join(absCacheDir, 'revisions.json'),
+    lockedFilesFile: path.join(absCacheDir, 'locked-files.json'),
     pdfCacheDir: path.join(absCacheDir, 'pdf-build'),
     overleafSyncCacheFile: path.join(absCacheDir, 'overleaf-sync.json'),
     terminologyFile: absTerminologyFile,
