@@ -20,7 +20,7 @@ A **zero-dependency local Node.js workbench** for bilingual academic LaTeX writi
 
 - **Overleaf Git & GitHub Git Management**
   - Configure and test **Overleaf Git** and **GitHub Git** remotes directly from the Settings modal, or initialize Git in one click.
-  - Safe 3-way **Overleaf sync** (`git merge-tree --write-tree` + temporary index) that works even when other directories in a monorepo have uncommitted changes — and **never force-pushes**.
+  - Safe 3-way **Overleaf sync** (`git merge-tree --write-tree` + temporary index) with **per-file multi-select push/pull/sync**, per-file baseline tracking, and locked-chapter overwrite protection — works even when other directories in a monorepo have uncommitted changes and **never force-pushes**.
   - Paper-scoped Git history viewer, word/line diff, one-click commit, safe version restore with automatic pre-restore snapshots, and verified GitHub push.
 
 - **Persistent Sentence Annotations + AI Revision Console**

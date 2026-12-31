@@ -627,6 +627,89 @@
       font-size: 12.5px;
       line-height: 1.5;
     }
+    .ol-files-panel {
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      overflow: hidden;
+    }
+    .ol-files-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 8px 10px;
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .ol-quick-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      font-size: 11.5px;
+    }
+    .ol-file-list {
+      max-height: 240px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .ol-file-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.12s ease;
+    }
+    .ol-file-row:last-child { border-bottom: none; }
+    .ol-file-row:hover { background: var(--surface-muted); }
+    .ol-file-row.checked { background: color-mix(in srgb, var(--primary-soft) 55%, var(--surface)); }
+    .ol-file-row input[type="checkbox"] { flex: 0 0 auto; cursor: pointer; }
+    .ol-file-path {
+      flex: 1 1 auto;
+      min-width: 0;
+      font-family: var(--mono);
+      font-size: 11.8px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ol-file-tags {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+    .ol-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-muted);
+      color: var(--text-muted);
+    }
+    .ol-tag.dirty { border-color: rgba(217, 119, 6, 0.4); background: rgba(217, 119, 6, 0.1); color: var(--warning); }
+    .ol-tag.locked { border-color: rgba(220, 38, 38, 0.35); background: rgba(220, 38, 38, 0.08); color: var(--danger); }
+    .ol-empty {
+      padding: 14px 12px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 12px;
+    }
 
     /* Bottom Notes Bar */
     .notes-drawer {
@@ -1355,18 +1438,22 @@
 
   <!-- Overleaf Sync Modal -->
   <div id="overleaf-modal" class="modal-backdrop">
-    <div class="modal" style="width:640px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;">
-        <h2>Overleaf 一键同步</h2>
+    <div class="modal" style="width:720px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <h2>Overleaf 同步（支持按文件多选）</h2>
         <button id="overleaf-refresh-btn" class="btn btn-sm">刷新远端状态</button>
       </div>
       <div id="overleaf-status-box" class="modal-box">正在获取 Overleaf 状态...</div>
+      <div id="overleaf-files-box" class="ol-files-panel" style="display:none;"></div>
       <div id="overleaf-conflict-box" class="modal-box" style="display:none;border-color:var(--danger);background:var(--danger-soft);"></div>
-      <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;">
-        <button id="overleaf-close-btn" class="btn">关闭</button>
-        <button id="overleaf-pull-btn" class="btn">仅拉取 Overleaf</button>
-        <button id="overleaf-push-btn" class="btn">仅推送到 Overleaf</button>
-        <button id="overleaf-sync-btn" class="btn btn-primary">智能双向同步</button>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">
+        <div id="overleaf-selection-hint" style="font-size:11.5px;color:var(--text-muted);"></div>
+        <div style="display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px;">
+          <button id="overleaf-close-btn" class="btn">关闭</button>
+          <button id="overleaf-pull-btn" class="btn">仅拉取选中</button>
+          <button id="overleaf-push-btn" class="btn">仅推送选中</button>
+          <button id="overleaf-sync-btn" class="btn btn-primary">智能双向同步</button>
+        </div>
       </div>
     </div>
   </div>
@@ -1558,6 +1645,11 @@
       termSearch: '',
       termEditId: null,
       termFormOpen: false,
+      overleafStatus: null,
+      overleafSelectedFiles: new Set(),
+      overleafShowSynced: false,
+      overleafSelectionInitialized: false,
+      overleafLastConflicts: [],
       lastSelection: { text: '', context: '', sentId: '', mode: 'selection' },
     };
 
@@ -3556,66 +3648,279 @@
       diverged: { text: '双方均有改动（需合并）', cls: 'pill err' },
     };
 
+    const FILE_SYNC_BADGE_MAP = {
+      synced: { text: '已同步', cls: 'pill ok' },
+      ahead: { text: '本地待推', cls: 'pill info' },
+      behind: { text: '远端待拉', cls: 'pill warn' },
+      diverged: { text: '双方有改', cls: 'pill warn' },
+      conflict: { text: '冲突', cls: 'pill err' },
+    };
+
+    function renderOverleafConflictBox(conflicts = []) {
+      const cbox = $('overleaf-conflict-box');
+      if (!cbox) return;
+      if (!conflicts.length) {
+        cbox.style.display = 'none';
+        return;
+      }
+      cbox.style.display = 'block';
+      cbox.innerHTML = `
+        <div><strong>检测到三方合并冲突文件（当前勾选范围内）：</strong> <code>${esc(conflicts.join(', '))}</code></div>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-sm btn-primary" id="resolve-local-btn">冲突文件以本地为准并同步</button>
+          <button class="btn btn-sm btn-danger" id="resolve-remote-btn">冲突文件以 Overleaf 为准并同步</button>
+        </div>
+      `;
+      $('resolve-local-btn').addEventListener('click', () => runOverleafSync('sync', 'local'));
+      $('resolve-remote-btn').addEventListener('click', () => runOverleafSync('sync', 'remote'));
+    }
+
+    function updateOverleafSelectionUI() {
+      const s = state.overleafStatus;
+      const items = Array.isArray(s?.fileItems) ? s.fileItems : [];
+      const diffItems = items.filter(i => i.differsFromRemote);
+      const selected = [...state.overleafSelectedFiles];
+      const count = selected.length;
+
+      const countPill = $('overleaf-selected-count');
+      if (countPill) {
+        countPill.textContent = `已选 ${count} / ${diffItems.length} 项差异`;
+      }
+
+      const hint = $('overleaf-selection-hint');
+      const pullBtn = $('overleaf-pull-btn');
+      const pushBtn = $('overleaf-push-btn');
+      const syncBtn = $('overleaf-sync-btn');
+      const canAct = Boolean(s?.configured && !s?.error && count > 0);
+
+      if (pullBtn) {
+        pullBtn.textContent = count > 0 ? `仅拉取选中 (${count})` : '仅拉取选中';
+        pullBtn.disabled = !canAct;
+      }
+      if (pushBtn) {
+        pushBtn.textContent = count > 0 ? `仅推送选中 (${count})` : '仅推送选中';
+        pushBtn.disabled = !canAct;
+      }
+      if (syncBtn) {
+        syncBtn.textContent = count > 0 ? `智能双向同步 (${count})` : '智能双向同步';
+        syncBtn.disabled = !canAct;
+      }
+      if (hint) {
+        if (!s?.configured || s?.error) {
+          hint.textContent = '';
+        } else if (diffItems.length === 0 && count === 0) {
+          hint.textContent = '当前本地与 Overleaf 内容完全一致';
+        } else if (count === 0) {
+          hint.textContent = '请至少勾选 1 个文件进行同步';
+        } else if (count < diffItems.length) {
+          hint.textContent = `仅同步已勾选的 ${count} 个文件，未勾选的 ${diffItems.length - count} 个差异文件保持不变`;
+        } else {
+          hint.textContent = `已勾选全部 ${count} 个文件`;
+        }
+      }
+
+      const activeConflicts = (s?.potentialConflicts || []).filter(f => state.overleafSelectedFiles.has(f));
+      const shownConflicts = state.overleafLastConflicts.length
+        ? state.overleafLastConflicts.filter(f => state.overleafSelectedFiles.has(f))
+        : activeConflicts;
+      renderOverleafConflictBox(shownConflicts);
+    }
+
+    function renderOverleafFilesBox() {
+      const fbox = $('overleaf-files-box');
+      const s = state.overleafStatus;
+      if (!fbox) return;
+      if (!s || !s.configured || s.error || !Array.isArray(s.fileItems)) {
+        fbox.style.display = 'none';
+        updateOverleafSelectionUI();
+        return;
+      }
+
+      fbox.style.display = 'block';
+      const items = s.fileItems;
+      const diffItems = items.filter(i => i.differsFromRemote);
+      const visibleItems = state.overleafShowSynced ? items : diffItems;
+      const hasCurrentFile = items.some(i => i.file === state.file);
+
+      const rowsHtml = visibleItems.length
+        ? visibleItems.map(item => {
+            const checked = state.overleafSelectedFiles.has(item.file);
+            const badge = item.conflict
+              ? FILE_SYNC_BADGE_MAP.conflict
+              : (FILE_SYNC_BADGE_MAP[item.syncState] || FILE_SYNC_BADGE_MAP.synced);
+            const tags = [];
+            if (item.differsFromRemote && item.changeLabel) {
+              tags.push(`<span class="ol-tag">${esc(item.changeLabel)}</span>`);
+            }
+            if (item.dirtyInWorktree) {
+              tags.push('<span class="ol-tag dirty">未提交</span>');
+            }
+            if (item.locked) {
+              tags.push('<span class="ol-tag locked" title="已锁定章节允许推送，但拉取覆盖会被拦截">已锁定</span>');
+            }
+            tags.push(`<span class="${badge.cls}">${esc(badge.text)}</span>`);
+            return `
+              <label class="ol-file-row${checked ? ' checked' : ''}" data-ol-row="${esc(item.file)}">
+                <input type="checkbox" class="ol-file-check" data-ol-file="${esc(item.file)}" ${checked ? 'checked' : ''} />
+                <span class="ol-file-path" title="${esc(item.file)}">${esc(item.file)}</span>
+                <span class="ol-file-tags">${tags.join('')}</span>
+              </label>
+            `;
+          }).join('')
+        : `<div class="ol-empty">本地与 Overleaf 暂无差异文件（可勾选上方“显示已同步文件”查看全部 ${items.length} 个文件）。</div>`;
+
+      fbox.innerHTML = `
+        <div class="ol-files-head">
+          <div><strong>按文件选择同步范围</strong> <span id="overleaf-selected-count" class="pill info" style="margin-left:4px;"></span></div>
+          <label style="display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:var(--text-muted);">
+            <input id="ol-show-synced-cb" type="checkbox" ${state.overleafShowSynced ? 'checked' : ''} />
+            <span>显示已同步文件 (${items.length - diffItems.length})</span>
+          </label>
+        </div>
+        <div class="ol-quick-bar">
+          <button type="button" class="btn btn-sm" id="ol-sel-diff">全选差异 (${diffItems.length})</button>
+          <button type="button" class="btn btn-sm" id="ol-sel-local">仅本地改动</button>
+          <button type="button" class="btn btn-sm" id="ol-sel-remote">仅远端更新</button>
+          ${hasCurrentFile ? `<button type="button" class="btn btn-sm" id="ol-sel-current">仅当前文件</button>` : ''}
+          <button type="button" class="btn btn-sm" id="ol-sel-none">清空</button>
+        </div>
+        <div class="ol-file-list">${rowsHtml}</div>
+      `;
+
+      fbox.querySelectorAll('.ol-file-check').forEach(cb => {
+        cb.addEventListener('change', () => {
+          const f = cb.dataset.olFile;
+          if (cb.checked) state.overleafSelectedFiles.add(f);
+          else state.overleafSelectedFiles.delete(f);
+          state.overleafLastConflicts = [];
+          const row = cb.closest('.ol-file-row');
+          if (row) row.classList.toggle('checked', cb.checked);
+          updateOverleafSelectionUI();
+        });
+      });
+
+      $('ol-show-synced-cb')?.addEventListener('change', e => {
+        state.overleafShowSynced = e.target.checked;
+        renderOverleafFilesBox();
+      });
+      $('ol-sel-diff')?.addEventListener('click', () => {
+        state.overleafSelectedFiles = new Set(diffItems.map(i => i.file));
+        state.overleafLastConflicts = [];
+        renderOverleafFilesBox();
+      });
+      $('ol-sel-local')?.addEventListener('click', () => {
+        state.overleafSelectedFiles = new Set(
+          items.filter(i => i.differsFromRemote && (i.syncState === 'ahead' || i.syncState === 'diverged' || i.dirtyInWorktree)).map(i => i.file)
+        );
+        state.overleafLastConflicts = [];
+        renderOverleafFilesBox();
+      });
+      $('ol-sel-remote')?.addEventListener('click', () => {
+        state.overleafSelectedFiles = new Set(
+          items.filter(i => i.differsFromRemote && (i.syncState === 'behind' || i.syncState === 'diverged')).map(i => i.file)
+        );
+        state.overleafLastConflicts = [];
+        renderOverleafFilesBox();
+      });
+      $('ol-sel-current')?.addEventListener('click', () => {
+        state.overleafSelectedFiles = new Set([state.file]);
+        state.overleafLastConflicts = [];
+        if (!diffItems.some(i => i.file === state.file)) state.overleafShowSynced = true;
+        renderOverleafFilesBox();
+      });
+      $('ol-sel-none')?.addEventListener('click', () => {
+        state.overleafSelectedFiles = new Set();
+        state.overleafLastConflicts = [];
+        renderOverleafFilesBox();
+      });
+
+      updateOverleafSelectionUI();
+    }
+
     async function refreshOverleafStatus(fetchRemote = true) {
       const s = await apiGet(`/api/overleaf/status?fetch=${fetchRemote ? '1' : '0'}`);
+      state.overleafStatus = s;
       const badge = $('overleaf-badge');
       const mapped = SYNC_STATE_MAP[s.syncState] || { text: s.error || '未知', cls: 'pill warn' };
       badge.textContent = mapped.text;
       badge.className = mapped.cls;
 
+      const items = Array.isArray(s.fileItems) ? s.fileItems : [];
+      const allFileSet = new Set(items.map(i => i.file));
+      const diffFileSet = new Set(items.filter(i => i.differsFromRemote).map(i => i.file));
+
+      if (!state.overleafSelectionInitialized) {
+        state.overleafSelectedFiles = new Set(diffFileSet);
+        state.overleafSelectionInitialized = true;
+      } else {
+        const kept = new Set();
+        for (const f of state.overleafSelectedFiles) {
+          if (state.overleafShowSynced ? allFileSet.has(f) : diffFileSet.has(f)) {
+            kept.add(f);
+          }
+        }
+        state.overleafSelectedFiles = kept;
+      }
+
       const box = $('overleaf-status-box');
-      const cbox = $('overleaf-conflict-box');
       if (box) {
         if (!s.configured || s.error) {
           box.innerHTML = `<span style="color:var(--danger);">${esc(s.error || 'Overleaf 未配置')}</span>`;
         } else {
-          const diffHtml = s.diffFiles?.length
-            ? s.diffFiles.map(d => `<code>${esc(d.status)} ${esc(d.file)}</code>`).join(' · ')
-            : '本地与 Overleaf 内容完全一致';
           const logHtml = (s.remoteLog || []).slice(0, 3)
             .map(l => `<div><code>${esc(l.shortSha)}</code> ${esc(formatTime(l.date))} — ${esc(l.subject)}</div>`).join('');
           box.innerHTML = `
-            <div><strong>当前状态：</strong> <span class="${mapped.cls}">${esc(mapped.text)}</span></div>
-            <div style="margin-top:4px;">Overleaf 远端 <code>main</code>：<code>${esc(s.remoteShortSha)}</code>${s.baseShortSha ? ` · 上次共同基线：<code>${esc(s.baseShortSha)}</code>` : ''}</div>
-            ${s.workingDirtyCount > 0 ? `<div style="margin-top:4px;color:var(--warning);">提示：本地 <code>${esc(state.meta?.paperDir || '.')}</code> 有 ${s.workingDirtyCount} 项未提交改动，推送/同步前会自动先提交。</div>` : ''}
-            <div style="margin-top:6px;"><strong>文件差异：</strong> ${diffHtml}</div>
+            <div><strong>整体状态：</strong> <span class="${mapped.cls}">${esc(mapped.text)}</span>${s.diffFiles?.length ? ` · 共 <strong>${s.diffFiles.length}</strong> 个差异文件` : ''}</div>
+            <div style="margin-top:4px;">Overleaf 远端 <code>${esc(s.branch || 'main')}</code>：<code>${esc(s.remoteShortSha)}</code>${s.baseShortSha ? ` · 共同基线：<code>${esc(s.baseShortSha)}</code>` : ''}</div>
+            ${s.workingDirtyCount > 0 ? `<div style="margin-top:4px;color:var(--warning);">提示：本地 <code>${esc(state.meta?.paperDir || '.')}</code> 有 ${s.workingDirtyCount} 项未提交改动；推送/双向同步时仅会自动提交已勾选的文件。</div>` : ''}
             <div style="margin-top:6px;font-size:11.5px;color:var(--text-muted);"><strong>Overleaf 最近提交：</strong>${logHtml}</div>
           `;
         }
-        if (s.potentialConflicts?.length) {
-          cbox.style.display = 'block';
-          cbox.innerHTML = `
-            <div><strong>检测到三方合并冲突文件：</strong> <code>${esc(s.potentialConflicts.join(', '))}</code></div>
-            <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
-              <button class="btn btn-sm btn-primary" id="resolve-local-btn">冲突文件以本地为准并同步</button>
-              <button class="btn btn-sm btn-danger" id="resolve-remote-btn">冲突文件以 Overleaf 为准并同步</button>
-            </div>
-          `;
-          $('resolve-local-btn').addEventListener('click', () => runOverleafSync('sync', 'local'));
-          $('resolve-remote-btn').addEventListener('click', () => runOverleafSync('sync', 'remote'));
-        } else {
-          cbox.style.display = 'none';
-        }
       }
+
+      renderOverleafFilesBox();
       return s;
     }
 
     async function runOverleafSync(mode, conflictResolution = 'ask') {
+      const selectedFiles = [...state.overleafSelectedFiles];
+      if (selectedFiles.length === 0) {
+        showToast('请先勾选至少一个要同步的文件');
+        return;
+      }
       const btns = ['overleaf-pull-btn', 'overleaf-push-btn', 'overleaf-sync-btn'];
       btns.forEach(id => { $(id).disabled = true; });
       try {
-        const res = await apiPost('/api/overleaf/sync', { mode, conflictResolution, commitPending: true });
+        const res = await apiPost('/api/overleaf/sync', {
+          mode,
+          conflictResolution,
+          commitPending: true,
+          files: selectedFiles,
+        });
         if (res.status === 'conflict') {
-          showToast('存在冲突，请在弹窗中选择本地或远端版本解决');
+          state.overleafLastConflicts = Array.isArray(res.conflicts) ? res.conflicts : [];
+          showToast('所选文件存在冲突，请在弹窗中选择本地或远端版本解决');
           await refreshOverleafStatus(false);
           return;
         }
-        showToast(res.status === 'already_synced' ? '已是最新同步状态' : `同步成功 (Overleaf ${res.remoteShortSha})`);
+        state.overleafLastConflicts = [];
+        state.overleafSelectionInitialized = false;
+        if (res.status === 'already_synced') {
+          showToast('所选文件已是最新同步状态');
+        } else {
+          const pushed = res.pushedFiles?.length || 0;
+          const pulled = res.pulledFiles?.length || 0;
+          const parts = [];
+          if (pushed) parts.push(`推送 ${pushed} 个`);
+          if (pulled) parts.push(`拉取 ${pulled} 个`);
+          const detail = parts.length ? parts.join('、') : `同步 ${selectedFiles.length} 个文件`;
+          showToast(`同步成功（${detail} · Overleaf ${res.remoteShortSha}）`);
+        }
         await Promise.all([loadMeta(), loadDocument(), loadHistory(), refreshOverleafStatus(false)]);
       } catch (err) {
         showToast(`Overleaf 同步失败：${err.message}`);
       } finally {
-        btns.forEach(id => { $(id).disabled = false; });
+        updateOverleafSelectionUI();
       }
     }
 
@@ -3703,6 +4008,8 @@
     $('commit-confirm-btn').addEventListener('click', confirmCommit);
 
     $('overleaf-btn').addEventListener('click', async () => {
+      state.overleafSelectionInitialized = false;
+      state.overleafLastConflicts = [];
       $('overleaf-modal').classList.add('open');
       await refreshOverleafStatus(true);
     });

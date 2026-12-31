@@ -762,6 +762,90 @@ function writeSyncCacheFile(cfg, payload) {
   fs.writeFileSync(cfg.overleafSyncCacheFile, JSON.stringify(payload, null, 2) + '\n', 'utf8');
 }
 
+function hashWorktreeFile(cfg, repoPath, absPath) {
+  try {
+    const buf = fs.readFileSync(absPath);
+    const res = runGit(cfg.repoRoot, ['hash-object', '--stdin', `--path=${repoPath}`], {input: buf, allowFail: true});
+    if (res.ok && /^[0-9a-f]{40}$/i.test(res.stdout.trim())) {
+      return res.stdout.trim();
+    }
+  } catch {
+    // Fallback below.
+  }
+  return null;
+}
+
+function buildTreeWithPatches(cfg, baseTree, patches) {
+  if (!patches || patches.size === 0) return baseTree;
+  const tmpIdx = path.join(os.tmpdir(), `paper-workbench-ol-tree-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2, 8)}`);
+  const env = {GIT_INDEX_FILE: tmpIdx};
+  try {
+    if (baseTree) {
+      runGit(cfg.repoRoot, ['read-tree', baseTree], {env});
+    }
+    for (const [rel, entry] of patches.entries()) {
+      if (entry && entry.oid) {
+        const mode = entry.mode || '100644';
+        runGit(cfg.repoRoot, ['update-index', '--add', '--cacheinfo', `${mode},${entry.oid},${rel}`], {env});
+      } else {
+        runGit(cfg.repoRoot, ['update-index', '--force-remove', '--', rel], {env, allowFail: true});
+      }
+    }
+    return runGit(cfg.repoRoot, ['write-tree'], {env}).stdout.trim();
+  } finally {
+    try { if (fs.existsSync(tmpIdx)) fs.unlinkSync(tmpIdx); } catch {}
+  }
+}
+
+function buildEffectiveBaseTree(cfg, baseSha, fileBases) {
+  const baseTree = baseSha
+    ? runGit(cfg.repoRoot, ['rev-parse', `${baseSha}^{tree}`], {allowFail: true}).stdout.trim()
+    : null;
+  if (!baseTree || !fileBases || typeof fileBases !== 'object') return baseTree;
+  const entries = Object.entries(fileBases);
+  if (entries.length === 0) return baseTree;
+
+  const patches = new Map();
+  for (const [rawRel, val] of entries) {
+    let rel;
+    try {
+      rel = normalizePaperRelPath(rawRel, cfg);
+    } catch {
+      continue;
+    }
+    if (val === null) {
+      patches.set(rel, null);
+    } else if (val && typeof val === 'object' && typeof val.oid === 'string' && SHA_RE.test(val.oid)) {
+      if (runGit(cfg.repoRoot, ['cat-file', '-e', val.oid], {allowFail: true}).ok) {
+        patches.set(rel, {mode: val.mode || '100644', oid: val.oid});
+      }
+    } else if (typeof val === 'string' && SHA_RE.test(val)) {
+      if (runGit(cfg.repoRoot, ['cat-file', '-e', val], {allowFail: true}).ok) {
+        patches.set(rel, {mode: '100644', oid: val});
+      }
+    }
+  }
+  return patches.size > 0 ? buildTreeWithPatches(cfg, baseTree, patches) : baseTree;
+}
+
+function sortOverleafFileItems(items) {
+  const stateRank = item => {
+    if (item.conflict) return 0;
+    if (item.syncState === 'diverged') return 1;
+    if (item.syncState === 'ahead') return 2;
+    if (item.syncState === 'behind') return 3;
+    return 4;
+  };
+  const pathRank = f => (f.startsWith('Text/') ? 0 : f === 'main.tex' ? 1 : f.endsWith('.bib') ? 2 : f.startsWith('Figure/') ? 3 : 4);
+  return items.sort((a, b) => {
+    const sr = stateRank(a) - stateRank(b);
+    if (sr !== 0) return sr;
+    const pr = pathRank(a.file) - pathRank(b.file);
+    if (pr !== 0) return pr;
+    return a.file.localeCompare(b.file);
+  });
+}
+
 function findLastSyncedOverleafSha(cfg, remoteTip) {
   const cached = readSyncCacheFile(cfg);
   if (cached?.lastSyncedSha && SHA_RE.test(cached.lastSyncedSha)) {
@@ -921,33 +1005,123 @@ export function getOverleafStatus(configOrRoot, {fetchRemote = true} = {}) {
     };
   }
   const localTree = localTreeRes.stdout.trim();
+  const cachedSync = readSyncCacheFile(cfg);
   const baseSha = findLastSyncedOverleafSha(cfg, remoteTip);
-  const baseTree = baseSha ? runGit(cfg.repoRoot, ['rev-parse', `${baseSha}^{tree}`], {allowFail: true}).stdout.trim() : null;
+  const effectiveBaseTree = buildEffectiveBaseTree(cfg, baseSha, cachedSync?.fileBases);
 
   const working = getPaperWorkingStatus(cfg);
   const treesEqual = localTree === remoteTree;
 
-  const diffLines = runGit(cfg.repoRoot, ['diff-tree', '-r', '--name-status', remoteTree, localTree]).stdout
-    .trim().split(/\r?\n/).filter(Boolean)
-    .map(l => {
-      const [status, ...rest] = l.split('\t');
-      return {status, file: rest.join('\t')};
-    });
+  const remoteMap = getTreeFilesMap(cfg, remoteTree);
+  const localHeadMap = getTreeFilesMap(cfg, localTree);
+  const baseMap = effectiveBaseTree ? getTreeFilesMap(cfg, effectiveBaseTree) : null;
+  const workingDirtyMap = new Map(working.dirtyFiles.map(d => [d.file, d]));
 
-  const remoteChanged = baseSha ? remoteTip !== baseSha && remoteTree !== baseTree : !treesEqual;
-  const localChanged = baseTree ? localTree !== baseTree : !treesEqual;
-
-  let syncState = 'synced';
   let mergePreview = {ok: true, conflicts: []};
   if (!treesEqual) {
-    if (localChanged && remoteChanged) {
-      syncState = 'diverged';
-      mergePreview = resolveMergeTree(cfg, {baseTree, localTree, remoteTree, conflictResolution: 'ask'});
-    } else if (localChanged) {
-      syncState = 'ahead';
-    } else {
-      syncState = 'behind';
+    const headLocalChanged = effectiveBaseTree ? localTree !== effectiveBaseTree : true;
+    const headRemoteChanged = effectiveBaseTree ? remoteTree !== effectiveBaseTree : true;
+    if (headLocalChanged && headRemoteChanged) {
+      mergePreview = resolveMergeTree(cfg, {baseTree: effectiveBaseTree, localTree, remoteTree, conflictResolution: 'ask'});
     }
+  }
+  const conflictSet = new Set(mergePreview.conflicts || []);
+
+  const allPaths = new Set([...remoteMap.keys(), ...localHeadMap.keys(), ...workingDirtyMap.keys()]);
+  const fileItems = [];
+  for (const rel of allPaths) {
+    if (isIgnoredTemp(rel, cfg)) continue;
+    const remoteEntry = remoteMap.get(rel) || null;
+    const headEntry = localHeadMap.get(rel) || null;
+    const dirtyInfo = workingDirtyMap.get(rel) || null;
+
+    let localExists = Boolean(headEntry);
+    let localEffectiveOid = headEntry?.oid || null;
+    if (dirtyInfo) {
+      const abs = path.join(cfg.paperAbsDir, rel);
+      if (fs.existsSync(abs) && fs.statSync(abs).isFile()) {
+        localExists = true;
+        localEffectiveOid = hashWorktreeFile(cfg, dirtyInfo.repoPath, abs) || headEntry?.oid || '__DIRTY__';
+      } else {
+        localExists = false;
+        localEffectiveOid = null;
+      }
+    }
+
+    const remoteOid = remoteEntry?.oid || null;
+    const baseOid = baseMap ? (baseMap.get(rel)?.oid || null) : null;
+    const differsFromRemote = localEffectiveOid !== remoteOid;
+    const itemLocalChanged = baseMap ? (localEffectiveOid !== baseOid) : differsFromRemote;
+    const itemRemoteChanged = baseMap ? (remoteOid !== baseOid) : differsFromRemote;
+
+    let fileSyncState = 'synced';
+    if (differsFromRemote) {
+      if (itemLocalChanged && itemRemoteChanged) fileSyncState = 'diverged';
+      else if (itemLocalChanged) fileSyncState = 'ahead';
+      else if (itemRemoteChanged) fileSyncState = 'behind';
+      else fileSyncState = 'ahead';
+    }
+
+    let statusCode = '=';
+    if (differsFromRemote) {
+      if (localExists && !remoteEntry) statusCode = 'A';
+      else if (!localExists && remoteEntry) statusCode = 'D';
+      else statusCode = 'M';
+    }
+
+    const isConflict = conflictSet.has(rel);
+    let changeLabel = '已同步';
+    if (differsFromRemote) {
+      if (fileSyncState === 'behind') {
+        if (!localExists && remoteEntry) changeLabel = '远端新增';
+        else if (localExists && !remoteEntry) changeLabel = '远端删除';
+        else changeLabel = '远端修改';
+      } else if (fileSyncState === 'ahead') {
+        if (localExists && !remoteEntry) changeLabel = '本地新增';
+        else if (!localExists && remoteEntry) changeLabel = '本地删除';
+        else changeLabel = '本地修改';
+      } else {
+        changeLabel = isConflict ? '双方冲突' : '双方修改';
+      }
+    }
+
+    fileItems.push({
+      file: rel,
+      status: statusCode,
+      syncState: fileSyncState,
+      changeLabel,
+      differsFromRemote,
+      dirtyInWorktree: Boolean(dirtyInfo),
+      localChanged: itemLocalChanged,
+      remoteChanged: itemRemoteChanged,
+      conflict: isConflict,
+      existsLocal: localExists,
+      existsRemote: Boolean(remoteEntry),
+    });
+  }
+
+  sortOverleafFileItems(fileItems);
+
+  const diffFiles = fileItems
+    .filter(item => item.differsFromRemote)
+    .map(item => ({
+      status: item.status,
+      file: item.file,
+      syncState: item.syncState,
+      changeLabel: item.changeLabel,
+      dirtyInWorktree: item.dirtyInWorktree,
+      conflict: item.conflict,
+    }));
+
+  const anyDiff = diffFiles.length > 0;
+  const localChanged = fileItems.some(item => item.differsFromRemote && item.localChanged);
+  const remoteChanged = fileItems.some(item => item.differsFromRemote && item.remoteChanged);
+
+  let syncState = 'synced';
+  if (anyDiff) {
+    if (localChanged && remoteChanged) syncState = 'diverged';
+    else if (localChanged) syncState = 'ahead';
+    else syncState = 'behind';
   }
 
   const remoteLog = runGit(cfg.repoRoot, ['log', '-n', '5', '--format=%H\x1f%h\x1f%aI\x1f%s', remoteTip]).stdout
@@ -965,7 +1139,7 @@ export function getOverleafStatus(configOrRoot, {fetchRemote = true} = {}) {
     remoteUrl,
     fetchError,
     syncState,
-    treesEqual,
+    treesEqual: treesEqual && !anyDiff,
     localTree,
     remoteTree,
     remoteTip,
@@ -976,46 +1150,82 @@ export function getOverleafStatus(configOrRoot, {fetchRemote = true} = {}) {
     remoteChanged,
     workingDirtyCount: working.dirtyFiles.length,
     workingDirtyFiles: working.dirtyFiles,
-    diffFiles: diffLines,
+    diffFiles,
+    fileItems,
     potentialConflicts: mergePreview.conflicts || [],
     remoteLog,
   };
 }
 
-function applyTreeToPaperDir(cfg, targetTree) {
-  const currentMap = getTreeFilesMap(cfg, treeRefFor(cfg, 'HEAD'));
-  const targetMap = getTreeFilesMap(cfg, targetTree);
+function applyPatchesToPaperDir(cfg, patches, currentHeadMap) {
   const touched = [];
-
-  for (const rel of currentMap.keys()) {
-    if (!targetMap.has(rel)) {
-      const abs = path.join(cfg.paperAbsDir, rel);
-      if (fs.existsSync(abs)) fs.unlinkSync(abs);
-      touched.push(rel);
-    }
-  }
-
-  for (const [rel, meta] of targetMap.entries()) {
-    const cur = currentMap.get(rel);
+  for (const [rel, meta] of patches.entries()) {
     const abs = path.join(cfg.paperAbsDir, rel);
-    if (!cur || cur.oid !== meta.oid || !fs.existsSync(abs)) {
-      const buf = runGit(cfg.repoRoot, ['cat-file', 'blob', meta.oid], {rawBuffer: true}).stdout;
-      fs.mkdirSync(path.dirname(abs), {recursive: true});
-      fs.writeFileSync(abs, buf);
-      touched.push(rel);
+    const cur = currentHeadMap.get(rel) || null;
+    if (!meta || !meta.oid) {
+      if (fs.existsSync(abs)) {
+        fs.unlinkSync(abs);
+      }
+      if (cur) {
+        touched.push(rel);
+      }
+    } else {
+      const diskOid = fs.existsSync(abs) && fs.statSync(abs).isFile()
+        ? hashWorktreeFile(cfg, toRepoPath(cfg, rel), abs)
+        : null;
+      if (!cur || cur.oid !== meta.oid || diskOid !== meta.oid) {
+        const buf = runGit(cfg.repoRoot, ['cat-file', 'blob', meta.oid], {rawBuffer: true}).stdout;
+        fs.mkdirSync(path.dirname(abs), {recursive: true});
+        fs.writeFileSync(abs, buf);
+        touched.push(rel);
+      }
     }
   }
-  return touched;
+  return [...new Set(touched)];
 }
 
-export function syncOverleaf(configOrRoot, {mode = 'sync', conflictResolution = 'ask', commitPending = true} = {}) {
+export function syncOverleaf(configOrRoot, {
+  mode = 'sync',
+  conflictResolution = 'ask',
+  commitPending = true,
+  files = null,
+  lockedFiles = [],
+} = {}) {
   const cfg = asConfig(configOrRoot);
   const remoteName = cfg.overleafRemote || 'overleaf';
   const branchName = cfg.overleafBranch || 'main';
 
+  if (mode !== 'sync' && mode !== 'push' && mode !== 'pull') {
+    throw new Error(`Unsupported Overleaf sync mode: ${mode}`);
+  }
   if (!isGitRepository(cfg)) {
     throw new Error('当前目录尚未初始化 Git 仓库。');
   }
+
+  let selectedFiles = null;
+  let selectedSet = null;
+  if (files !== null && files !== undefined) {
+    if (!Array.isArray(files)) {
+      throw new Error('files must be an array of paper-relative paths');
+    }
+    const normalized = [...new Set(files.map(f => normalizePaperRelPath(f, cfg)))];
+    if (normalized.length === 0) {
+      throw new Error('请至少选择一个要同步的文件。');
+    }
+    selectedFiles = normalized;
+    selectedSet = new Set(normalized);
+  }
+  const isPartial = Boolean(selectedSet);
+
+  const lockedSet = new Set();
+  for (const lf of Array.isArray(lockedFiles) ? lockedFiles : []) {
+    try {
+      lockedSet.add(normalizePaperRelPath(lf, cfg));
+    } catch {
+      // Ignore invalid lock entries.
+    }
+  }
+
   if (cfg.paperSubtreePrefix) {
     const preStaged = runGit(cfg.repoRoot, ['diff', '--cached', '--name-only']).stdout.trim().split(/\r?\n/).filter(Boolean);
     const foreignStaged = preStaged.filter(p => !p.startsWith(`${cfg.paperSubtreePrefix}/`));
@@ -1027,8 +1237,16 @@ export function syncOverleaf(configOrRoot, {mode = 'sync', conflictResolution = 
   let preCommit = null;
   if (commitPending && mode !== 'pull') {
     const working = getPaperWorkingStatus(cfg);
-    if (working.dirtyFiles.length > 0) {
-      preCommit = commitPaperChanges(cfg, {message: 'docs(paper): commit pending edits before Overleaf sync'});
+    const dirtyTargets = selectedSet
+      ? working.dirtyFiles.filter(d => selectedSet.has(d.file))
+      : working.dirtyFiles;
+    if (dirtyTargets.length > 0) {
+      preCommit = commitPaperChanges(cfg, {
+        message: isPartial
+          ? `docs(paper): commit ${dirtyTargets.length} selected file(s) before Overleaf sync`
+          : 'docs(paper): commit pending edits before Overleaf sync',
+        files: dirtyTargets.map(d => d.file),
+      });
     }
   }
 
@@ -1037,51 +1255,148 @@ export function syncOverleaf(configOrRoot, {mode = 'sync', conflictResolution = 
   if (status.fetchError) throw new Error(`Fetch Overleaf failed: ${status.fetchError}`);
   if (status.error) throw new Error(status.error);
 
-  if (status.treesEqual) {
-    writeSyncCacheFile(cfg, {lastSyncedSha: status.remoteTip, tree: status.localTree, syncedAt: new Date().toISOString()});
+  const cachedSync = readSyncCacheFile(cfg);
+  const effectiveBaseTree = buildEffectiveBaseTree(cfg, status.baseSha, cachedSync?.fileBases);
+  const remoteMap = getTreeFilesMap(cfg, status.remoteTree);
+  const localHeadMap = getTreeFilesMap(cfg, status.localTree);
+  const baseMap = effectiveBaseTree ? getTreeFilesMap(cfg, effectiveBaseTree) : null;
+  const workingAfter = getPaperWorkingStatus(cfg);
+  const dirtyAfterSet = new Set(workingAfter.dirtyFiles.map(d => d.file));
+
+  const targetList = isPartial
+    ? selectedFiles
+    : [...new Set([...remoteMap.keys(), ...localHeadMap.keys()])].filter(rel => !isIgnoredTemp(rel, cfg)).sort();
+
+  let lazyMerge = null;
+  const ensureMerge = () => {
+    if (!lazyMerge) {
+      const merged = resolveMergeTree(cfg, {
+        baseTree: effectiveBaseTree,
+        localTree: status.localTree,
+        remoteTree: status.remoteTree,
+        conflictResolution: 'ask',
+      });
+      lazyMerge = {
+        conflicts: new Set(merged.conflicts || []),
+        mergedMap: merged.tree ? getTreeFilesMap(cfg, merged.tree) : new Map(),
+      };
+    }
+    return lazyMerge;
+  };
+
+  const remotePatches = new Map();
+  const localPatches = new Map();
+  const syncedFinalEntries = new Map();
+  const selectedConflicts = [];
+  let resolutionInfo = null;
+
+  for (const rel of targetList) {
+    const localEntry = localHeadMap.get(rel) || null;
+    const remoteEntry = remoteMap.get(rel) || null;
+    const baseEntry = baseMap ? (baseMap.get(rel) || null) : null;
+    const localOid = localEntry?.oid || null;
+    const remoteOid = remoteEntry?.oid || null;
+    const baseOid = baseEntry?.oid || null;
+    const sameHeadAndRemote = localOid === remoteOid;
+    const dirtyOnDisk = dirtyAfterSet.has(rel);
+
+    if (sameHeadAndRemote && !dirtyOnDisk) {
+      syncedFinalEntries.set(rel, remoteEntry);
+      continue;
+    }
+
+    let finalEntry = localEntry;
+    if (mode === 'pull') {
+      finalEntry = remoteEntry;
+    } else {
+      const itemLocalChanged = baseMap ? (localOid !== baseOid) : !sameHeadAndRemote;
+      const itemRemoteChanged = baseMap ? (remoteOid !== baseOid) : !sameHeadAndRemote;
+      if (itemLocalChanged && itemRemoteChanged && !sameHeadAndRemote) {
+        const merged = ensureMerge();
+        if (merged.conflicts.has(rel)) {
+          if (conflictResolution === 'ask') {
+            selectedConflicts.push(rel);
+            continue;
+          }
+          if (conflictResolution !== 'local' && conflictResolution !== 'remote') {
+            throw new Error(`Invalid conflictResolution: ${conflictResolution}`);
+          }
+          finalEntry = conflictResolution === 'local' ? localEntry : remoteEntry;
+          resolutionInfo = conflictResolution;
+        } else {
+          finalEntry = merged.mergedMap.get(rel) || null;
+          if (!resolutionInfo) resolutionInfo = 'clean-3way-merge';
+        }
+      } else if (mode === 'sync' && itemRemoteChanged && !itemLocalChanged) {
+        finalEntry = remoteEntry;
+      } else {
+        finalEntry = localEntry;
+      }
+    }
+
+    syncedFinalEntries.set(rel, finalEntry);
+
+    if ((mode === 'push' || mode === 'sync') && (finalEntry?.oid || null) !== remoteOid) {
+      remotePatches.set(rel, finalEntry);
+    }
+    if ((finalEntry?.oid || null) !== localOid || (mode === 'pull' && dirtyOnDisk)) {
+      localPatches.set(rel, finalEntry);
+    }
+  }
+
+  if (selectedConflicts.length > 0) {
+    return {
+      status: 'conflict',
+      conflicts: selectedConflicts,
+      selectedFiles: isPartial ? selectedFiles : null,
+      diffFiles: status.diffFiles,
+      message: `Overleaf and local ${cfg.paperDirDisplay} modified the same file(s): ${selectedConflicts.join(', ')}. Choose local or remote resolution to merge safely without force-push.`,
+    };
+  }
+
+  if (remotePatches.size === 0 && localPatches.size === 0) {
+    if (!isPartial && status.treesEqual) {
+      writeSyncCacheFile(cfg, {
+        lastSyncedSha: status.remoteTip,
+        tree: status.localTree,
+        fileBases: {},
+        syncedAt: new Date().toISOString(),
+      });
+    }
     return {
       status: 'already_synced',
-      message: `Local ${cfg.paperDirDisplay} and Overleaf remote already have identical contents.`,
+      message: isPartial
+        ? '所选文件在本地与 Overleaf 远端已完全一致，无需同步。'
+        : `Local ${cfg.paperDirDisplay} and Overleaf remote already have identical contents.`,
       remoteSha: status.remoteTip,
+      remoteShortSha: status.remoteTip.slice(0, 8),
+      selectedFiles: isPartial ? selectedFiles : null,
       preCommit,
     };
   }
 
-  let targetTree = status.localTree;
-  let resolutionInfo = null;
-
-  if (mode === 'pull') {
-    targetTree = status.remoteTree;
-  } else if (status.syncState === 'diverged' || (mode === 'sync' && status.syncState === 'behind')) {
-    const baseTree = status.baseSha
-      ? runGit(cfg.repoRoot, ['rev-parse', `${status.baseSha}^{tree}`], {allowFail: true}).stdout.trim()
-      : null;
-    const merged = resolveMergeTree(cfg, {
-      baseTree,
-      localTree: status.localTree,
-      remoteTree: status.remoteTree,
-      conflictResolution,
-    });
-    if (!merged.ok) {
-      return {
-        status: 'conflict',
-        conflicts: merged.conflicts,
-        diffFiles: status.diffFiles,
-        message: `Overleaf and local ${cfg.paperDirDisplay} modified the same file(s): ${merged.conflicts.join(', ')}. Choose local or remote resolution to merge safely without force-push.`,
-      };
-    }
-    targetTree = merged.tree;
-    resolutionInfo = merged.resolvedWith || 'clean-3way-merge';
+  const blockedLocked = [...localPatches.keys()].filter(rel => lockedSet.has(rel));
+  if (blockedLocked.length > 0) {
+    throw new Error(`以下已锁定章节将被 Overleaf 覆盖，请先解锁或取消勾选：${blockedLocked.join(', ')}`);
   }
 
   let pushedRemoteSha = status.remoteTip;
-  if (mode === 'push' || mode === 'sync') {
-    if (targetTree !== status.remoteTree) {
-      const commitTitle = resolutionInfo
-        ? `Sync paper with Overleaf (${resolutionInfo})`
-        : 'Sync paper updates from Paper Workbench';
+  let pushedRemoteTree = status.remoteTree;
+  const pushedFiles = [...remotePatches.keys()];
+  if ((mode === 'push' || mode === 'sync') && remotePatches.size > 0) {
+    const nextRemoteTree = buildTreeWithPatches(cfg, status.remoteTree, remotePatches);
+    if (nextRemoteTree !== status.remoteTree) {
+      let commitTitle;
+      if (isPartial) {
+        const preview = pushedFiles.slice(0, 4).join(', ') + (pushedFiles.length > 4 ? ` (+${pushedFiles.length - 4})` : '');
+        commitTitle = `Sync selected paper file(s) with Overleaf: ${preview}`;
+      } else {
+        commitTitle = resolutionInfo
+          ? `Sync paper with Overleaf (${resolutionInfo})`
+          : 'Sync paper updates from Paper Workbench';
+      }
       const newRemoteCommit = runGit(cfg.repoRoot, [
-        'commit-tree', targetTree,
+        'commit-tree', nextRemoteTree,
         '-p', status.remoteTip,
         '-m', commitTitle,
       ]).stdout.trim();
@@ -1091,23 +1406,61 @@ export function syncOverleaf(configOrRoot, {mode = 'sync', conflictResolution = 
         throw new Error(`Overleaf push verification mismatch: expected ${newRemoteCommit}, got ${verified}`);
       }
       pushedRemoteSha = newRemoteCommit;
+      pushedRemoteTree = nextRemoteTree;
       runGit(cfg.repoRoot, ['fetch', remoteName, branchName], {allowFail: true});
     }
   }
 
   let localCommit = null;
-  const touched = applyTreeToPaperDir(cfg, targetTree);
+  const pulledFiles = [...localPatches.keys()];
+  const touched = localPatches.size > 0
+    ? applyPatchesToPaperDir(cfg, localPatches, localHeadMap)
+    : [];
+
   if (touched.length > 0) {
+    const predictedLocalTree = buildTreeWithPatches(cfg, status.localTree, localPatches);
+    const willBeFullParity = predictedLocalTree === pushedRemoteTree;
+    const msgHeader = isPartial
+      ? `docs(paper): sync ${touched.length} selected file(s) from Overleaf`
+      : `docs(paper): sync ${cfg.paperDirDisplay} with Overleaf`;
+    const msgBody = willBeFullParity
+      ? `${msgHeader}\n\nOverleaf-Sync-Base: ${pushedRemoteSha}`
+      : `${msgHeader}\n\nOverleaf-Sync-Selected: ${touched.join(', ')}`;
     localCommit = commitPaperChanges(cfg, {
-      message: `docs(paper): sync ${cfg.paperDirDisplay} with Overleaf\n\nOverleaf-Sync-Base: ${pushedRemoteSha}`,
+      message: msgBody,
       files: touched,
     });
   }
-  writeSyncCacheFile(cfg, {lastSyncedSha: pushedRemoteSha, tree: targetTree, syncedAt: new Date().toISOString()});
+
+  const afterLocalTree = runGit(cfg.repoRoot, ['rev-parse', treeRefFor(cfg, 'HEAD')]).stdout.trim();
+  const fullParity = afterLocalTree === pushedRemoteTree;
+  if (fullParity) {
+    writeSyncCacheFile(cfg, {
+      lastSyncedSha: pushedRemoteSha,
+      tree: afterLocalTree,
+      fileBases: {},
+      syncedAt: new Date().toISOString(),
+    });
+  } else {
+    const nextFileBases = {...(cachedSync?.fileBases && typeof cachedSync.fileBases === 'object' ? cachedSync.fileBases : {})};
+    for (const [rel, entry] of syncedFinalEntries.entries()) {
+      nextFileBases[rel] = entry ? {oid: entry.oid, mode: entry.mode || '100644'} : null;
+    }
+    writeSyncCacheFile(cfg, {
+      lastSyncedSha: cachedSync?.lastSyncedSha || status.baseSha || null,
+      tree: afterLocalTree,
+      fileBases: nextFileBases,
+      syncedAt: new Date().toISOString(),
+    });
+  }
 
   return {
     status: 'synced',
     mode,
+    partial: isPartial,
+    selectedFiles: isPartial ? selectedFiles : null,
+    pushedFiles,
+    pulledFiles,
     resolution: resolutionInfo,
     remoteSha: pushedRemoteSha,
     remoteShortSha: pushedRemoteSha.slice(0, 8),

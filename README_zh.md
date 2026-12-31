@@ -20,7 +20,7 @@
 
 - **Overleaf Git 与 GitHub Git 可视化配置与安全同步**
   - 在设置面板中直接配置并测试 **Overleaf Git** 与 **GitHub Git** 远程地址，支持一键初始化 Git 仓库。
-  - **Overleaf 安全三方同步**：基于 `git merge-tree --write-tree` 与临时索引，即使 monorepo 其他目录有未提交改动也能安全同步，且**绝不强制推送（`--force`）**。
+  - **Overleaf 按文件多选安全三方同步**：基于 `git merge-tree --write-tree` 与临时索引，支持按文件多选拉取/推送/双向同步、逐文件基线追踪与已锁定章节防覆盖保护，即使 monorepo 其他目录有未提交改动也能安全同步，且**绝不强制推送（`--force`）**。
   - 支持论文目录范围的 Git 提交历史、词级/行级 Diff、安全回退（自动先建快照）以及 GitHub 状态检查与一键安全推送。
 
 - **句级持久化批注 + AI 改稿对话台**

@@ -726,7 +726,15 @@ export function createPaperWorkbenchServer({
       if (req.method === 'GET' && pathname === '/api/overleaf/status') {
         const fetchRemote = url.searchParams.get('fetch') !== '0';
         const status = getOverleafStatus(activeConfig, {fetchRemote});
-        sendJson(res, 200, {ok: true, ...status});
+        const lockedFiles = runtime.reviser.listLockedFiles();
+        const lockedSet = new Set(lockedFiles);
+        if (Array.isArray(status.fileItems)) {
+          status.fileItems = status.fileItems.map(item => ({
+            ...item,
+            locked: lockedSet.has(item.file),
+          }));
+        }
+        sendJson(res, 200, {ok: true, ...status, lockedFiles});
         return;
       }
 
@@ -736,6 +744,8 @@ export function createPaperWorkbenchServer({
           mode: body.mode || 'sync',
           conflictResolution: body.conflictResolution || 'ask',
           commitPending: body.commitPending !== false,
+          files: Array.isArray(body.files) ? body.files : null,
+          lockedFiles: runtime.reviser.listLockedFiles(),
         });
         sendJson(res, 200, {ok: true, ...result});
         return;
@@ -935,7 +945,7 @@ export function createPaperWorkbenchServer({
       sendJson(res, 404, {ok: false, error: `Not found: ${req.method} ${pathname}`});
     } catch (err) {
       const msg = err?.message || String(err);
-      const status = /Invalid|Path traversal|Temporary|required|Unsupported|does not exist|已锁定/.test(msg) ? 400 : 500;
+      const status = /Invalid|Path traversal|Temporary|required|Unsupported|does not exist|已锁定|至少选择/.test(msg) ? 400 : 500;
       if (!res.headersSent) sendJson(res, status, {ok: false, error: msg});
       else if (!res.writableEnded) res.end();
     }

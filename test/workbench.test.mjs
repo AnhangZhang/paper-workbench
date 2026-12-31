@@ -508,3 +508,123 @@ test('reviser supports per-edit hunk diffs, granular macro/annotation undo, and 
     fs.rmSync(repo.dir, {recursive: true, force: true});
   }
 });
+
+test('Overleaf per-file multi-select sync pushes/pulls only selected files, preserves baselines, and enforces locks', async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'paper-workbench-selective-ol-'));
+  const overleafBare = path.join(tmpRoot, 'overleaf.git');
+  const workDir = path.join(tmpRoot, 'repo');
+  const overleafClone = path.join(tmpRoot, 'ol-clone');
+  const settingsFile = path.join(tmpRoot, 'settings.json');
+
+  try {
+    fs.mkdirSync(overleafBare, {recursive: true});
+    fs.mkdirSync(workDir, {recursive: true});
+    git(overleafBare, ['init', '--bare', '-b', 'main']);
+    git(workDir, ['init', '-b', 'main']);
+    git(workDir, ['config', 'core.autocrlf', 'false']);
+    git(workDir, ['config', 'user.email', 'test@example.com']);
+    git(workDir, ['config', 'user.name', 'Test User']);
+    git(workDir, ['remote', 'add', 'overleaf', overleafBare]);
+
+    fs.mkdirSync(path.join(workDir, 'paper/overleaf/Text'), {recursive: true});
+    fs.writeFileSync(path.join(workDir, 'paper/overleaf/main.tex'), '\\input{Text/a}\n\\input{Text/b}\n\\input{Text/c}\n');
+    fs.writeFileSync(path.join(workDir, 'paper/overleaf/Text/a.tex'), 'A v1\n');
+    fs.writeFileSync(path.join(workDir, 'paper/overleaf/Text/b.tex'), 'B v1\n');
+    fs.writeFileSync(path.join(workDir, 'paper/overleaf/Text/c.tex'), 'C v1\n');
+    fs.writeFileSync(path.join(workDir, 'paper/overleaf/Text/d.tex'), 'D v1\n');
+    git(workDir, ['add', '.']);
+    git(workDir, ['commit', '-m', 'init paper']);
+    git(workDir, ['subtree', 'push', '--prefix=paper/overleaf', 'overleaf', 'main']);
+
+    git(tmpRoot, ['clone', '-c', 'core.autocrlf=false', overleafBare, path.basename(overleafClone)]);
+    git(overleafClone, ['config', 'user.email', 'ol@example.com']);
+    git(overleafClone, ['config', 'user.name', 'Overleaf']);
+    fs.writeFileSync(path.join(overleafClone, 'Text/c.tex'), 'C remote v2\n');
+    fs.writeFileSync(path.join(overleafClone, 'Text/d.tex'), 'D remote conflict\n');
+    git(overleafClone, ['add', '.']);
+    git(overleafClone, ['commit', '-m', 'Overleaf edits c and d']);
+    git(overleafClone, ['push', 'origin', 'main']);
+
+    fs.writeFileSync(path.join(workDir, 'paper/overleaf/Text/a.tex'), 'A local v2\n');
+    fs.writeFileSync(path.join(workDir, 'paper/overleaf/Text/b.tex'), 'B local v2 (keep local only)\n');
+    fs.writeFileSync(path.join(workDir, 'paper/overleaf/Text/d.tex'), 'D local conflict\n');
+
+    const cfg = resolveWorkbenchConfig({repoRoot: workDir, paperDir: 'paper/overleaf'});
+
+    // 1. Per-file status reflects both uncommitted local edits and remote updates
+    const st0 = getOverleafStatus(cfg, {fetchRemote: true});
+    const byFile0 = new Map(st0.fileItems.map(i => [i.file, i]));
+    assert.equal(byFile0.get('Text/a.tex')?.syncState, 'ahead');
+    assert.equal(byFile0.get('Text/a.tex')?.dirtyInWorktree, true);
+    assert.equal(byFile0.get('Text/b.tex')?.syncState, 'ahead');
+    assert.equal(byFile0.get('Text/c.tex')?.syncState, 'behind');
+    assert.equal(byFile0.get('Text/d.tex')?.syncState, 'diverged');
+
+    // 2. Selective push of ONLY Text/a.tex preserves unselected dirty Text/b.tex and remote Text/c.tex
+    const pushA = syncOverleaf(cfg, {mode: 'push', files: ['Text/a.tex'], commitPending: true});
+    assert.equal(pushA.status, 'synced');
+    assert.equal(pushA.partial, true);
+    assert.deepEqual(pushA.pushedFiles, ['Text/a.tex']);
+
+    git(overleafClone, ['pull', 'origin', 'main']);
+    assert.equal(fs.readFileSync(path.join(overleafClone, 'Text/a.tex'), 'utf8'), 'A local v2\n');
+    assert.equal(fs.readFileSync(path.join(overleafClone, 'Text/b.tex'), 'utf8'), 'B v1\n');
+    assert.equal(fs.readFileSync(path.join(overleafClone, 'Text/c.tex'), 'utf8'), 'C remote v2\n');
+
+    const st1 = getOverleafStatus(cfg, {fetchRemote: true});
+    const byFile1 = new Map(st1.fileItems.map(i => [i.file, i]));
+    assert.equal(byFile1.get('Text/a.tex')?.syncState, 'synced');
+    assert.equal(byFile1.get('Text/b.tex')?.syncState, 'ahead');
+    assert.equal(byFile1.get('Text/c.tex')?.syncState, 'behind');
+
+    // 3. Locked file blocks pull overwrite, allows push
+    assert.throws(
+      () => syncOverleaf(cfg, {mode: 'pull', files: ['Text/c.tex'], lockedFiles: ['Text/c.tex']}),
+      /已锁定.*Text\/c\.tex/,
+    );
+    const pushB = syncOverleaf(cfg, {mode: 'push', files: ['Text/b.tex'], lockedFiles: ['Text/b.tex']});
+    assert.equal(pushB.status, 'synced');
+
+    // 4. Selective pull & conflict resolution reach full parity
+    const pullC = syncOverleaf(cfg, {mode: 'pull', files: ['Text/c.tex']});
+    assert.equal(pullC.status, 'synced');
+    assert.equal(fs.readFileSync(path.join(workDir, 'paper/overleaf/Text/c.tex'), 'utf8'), 'C remote v2\n');
+
+    const confD = syncOverleaf(cfg, {mode: 'sync', files: ['Text/d.tex'], conflictResolution: 'ask'});
+    assert.equal(confD.status, 'conflict');
+    assert.deepEqual(confD.conflicts, ['Text/d.tex']);
+
+    const resD = syncOverleaf(cfg, {mode: 'sync', files: ['Text/d.tex'], conflictResolution: 'remote'});
+    assert.equal(resD.status, 'synced');
+    assert.equal(getOverleafStatus(cfg, {fetchRemote: true}).syncState, 'synced');
+
+    // 5. HTTP wiring + UI markup & JS syntax check
+    const settingsStore = new SettingsStore({filePath: settingsFile});
+    const server = createPaperWorkbenchServer({config: cfg, settingsStore});
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    try {
+      const stHttp = await (await fetch(`${base}/api/overleaf/status?fetch=0`)).json();
+      assert.equal(stHttp.ok, true);
+      assert.ok(Array.isArray(stHttp.fileItems));
+      assert.ok(stHttp.fileItems.some(i => i.file === 'Text/a.tex' && i.locked === false));
+
+      const emptyResp = await fetch(`${base}/api/overleaf/sync`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({mode: 'sync', files: []}),
+      });
+      assert.equal(emptyResp.status, 400);
+
+      const html = await (await fetch(`${base}/`)).text();
+      assert.ok(html.includes('id="overleaf-files-box"'));
+      const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+      assert.ok(scriptMatch);
+      new Function(scriptMatch[1]);
+    } finally {
+      await new Promise(resolve => server.close(resolve));
+    }
+  } finally {
+    fs.rmSync(tmpRoot, {recursive: true, force: true});
+  }
+});
